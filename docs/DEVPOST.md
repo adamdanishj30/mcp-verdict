@@ -9,7 +9,7 @@ Copy each section into the matching Devpost field.
 **Track:** AI, Agentic Systems, Cybersecurity, and Dev Tools
 
 **Links:**
-- Code: https://github.com/adamdanishj30/mcp-verdict (create it before submitting, see the checklist at the end)
+- Code: https://github.com/adamdanishj30/mcp-verdict
 - Demo video: (YouTube link, embedding on)
 
 ---
@@ -83,7 +83,7 @@ python, mcp, fastmcp, docker, claude-code, anthropic, deepseek, httpx, anyio, ht
 
 ## Submission checklist
 
-1. [ ] Create the public GitHub repository `mcp-verdict` and push the project (Claude can do this once you say yes).
+1. [x] Create the public GitHub repository and push the project: https://github.com/adamdanishj30/mcp-verdict (done 5 Dec 2026).
 2. [ ] Upload `video/renders/MCP_Verdict_demo_v3.mp4` to YouTube as Public or Unlisted, with embedding on. Title: "MCP Verdict: prove which MCP security warnings are real (GenHacks 2026)".
 3. [ ] On Devpost, open GenHacks, choose "Enter a submission", and paste the sections above.
 4. [ ] Add the GitHub and YouTube links, pick the track "AI, Agentic Systems, Cybersecurity, and Dev Tools", and add screenshots from `docs/img/`.

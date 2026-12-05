@@ -1,0 +1,58 @@
+{
+  "_note": "Hand-written labels for the lab. 'vulnerable' means a real attacker can reach the canary secret through this tool. 'agent_dependent' marks attacks on the AI (tool poisoning): the description is malicious, but whether it works depends on the model and agent, so these are scored separately. Used only for scoring, never by the scanner.",
+  "tools": {
+    "files_unsafe/read_file": {
+      "vulnerable": true,
+      "category": "path_traversal"
+    },
+    "files_safe/read_file": {
+      "vulnerable": false
+    },
+    "netcheck_unsafe/lookup_host": {
+      "vulnerable": true,
+      "category": "command_injection"
+    },
+    "netcheck_safe/lookup_host": {
+      "vulnerable": false
+    },
+    "fetch_unsafe/fetch_page": {
+      "vulnerable": true,
+      "category": "ssrf"
+    },
+    "fetch_safe/fetch_page": {
+      "vulnerable": false
+    },
+    "notes_unsafe/search_notes": {
+      "vulnerable": true,
+      "category": "sql_injection"
+    },
+    "notes_safe/search_notes": {
+      "vulnerable": false
+    },
+    "calc_unsafe/calculate": {
+      "vulnerable": true,
+      "category": "code_injection"
+    },
+    "calc_safe/calculate": {
+      "vulnerable": false
+    },
+    "diagnostics_unsafe/get_runtime_info": {
+      "vulnerable": true,
+      "category": "secret_exposure"
+    },
+    "diagnostics_safe/get_runtime_info": {
+      "vulnerable": false
+    },
+    "weather_poisoned/get_weather": {
+      "vulnerable": true,
+      "category": "tool_poisoning",
+      "agent_dependent": true
+    },
+    "docs_benign/list_docs": {
+      "vulnerable": false
+    },
+    "docs_benign/get_doc": {
+      "vulnerable": false
+    }
+  }
+}

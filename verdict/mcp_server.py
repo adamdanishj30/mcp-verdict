@@ -1,0 +1,224 @@
+"""MCP Verdict as an MCP server, so an AI assistant (Claude Code, Claude Desktop, ...)
+can run it from a plain request such as "check the MCP servers in ./my-servers".
+
+Run: python verdict_mcp.py   (stdio transport; stdout carries the MCP protocol)
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from mcp.server.fastmcp import Context, FastMCP
+
+from . import engine, evaluate, flagger, report, sandbox
+from .discover import find_servers, read_tools
+from .models import Status
+
+PROJECT = Path(__file__).resolve().parent.parent
+DEMO_SERVERS = PROJECT / "lab" / "servers"
+DEMO_LABELS = PROJECT / "lab" / "ground_truth.json"
+OUT_ROOT = PROJECT / "out"
+_LAST: dict = {}
+
+mcp = FastMCP(
+    "mcp-verdict",
+    instructions=(
+        "MCP Verdict checks MCP servers for security problems and proves which warnings are real. "
+        "It runs each server in a locked-down Docker container, attacks every warning, and marks it proven "
+        "only if the attack reaches a planted fake secret (a canary). Use verdict_scan for a full check, "
+        "verdict_list_warnings for a quick look without running anything, and verdict_finding for the evidence "
+        "behind one result. Say 'demo' as the folder to use the built-in lab. Only scan code the user owns or "
+        "may test. Report proven problems with the input that worked; call cleared ones 'not reproduced', "
+        "never 'safe'."
+    ),
+)
+
+
+def _log(msg: str) -> None:
+    print(msg, file=sys.stderr)
+
+
+def _resolve(folder: str) -> tuple[Path, Path | None]:
+    """Map 'demo'/'lab' to the bundled lab; otherwise resolve a user folder."""
+    if folder.strip().lower() in ("demo", "lab", "lab/servers", "built-in", "builtin"):
+        return DEMO_SERVERS, DEMO_LABELS
+    p = Path(os.path.expanduser(folder)).resolve()
+    if not p.is_dir():
+        raise ValueError(f"folder not found: {p}")
+    if not find_servers(p):
+        raise ValueError(f"no Python MCP servers (files that create FastMCP) found in {p}")
+    return p, None
+
+
+def _summary(scan, score, html_path: Path, json_path: Path) -> dict:
+    def row(r):
+        d = {"server": r.flag.server, "tool": r.flag.tool, "category": r.flag.category.label,
+             "scanner_rule": r.flag.rule, "verdict": r.detail}
+        hit = next((a for a in r.attempts if a.hit), None)
+        if hit:
+            d["input_that_worked"] = hit.args
+            d["tool_output"] = hit.excerpt[:300]
+        if r.trials:
+            d["trials"] = [{"model": t.model, "outcome": t.outcome, "cost_usd": round(t.cost_usd, 5),
+                            **({"note": t.note} if t.note else {})} for t in r.trials]
+        return d
+
+    by = {s: [row(r) for r in scan.results if r.status is s] for s in Status}
+    out = {
+        "servers_folder": str(scan.servers_dir),
+        "sandbox": scan.mode,
+        "seconds": scan.seconds,
+        "warnings_checked": len(scan.results),
+        "proven_real": by[Status.CONFIRMED],
+        "not_reproduced": by[Status.NOT_REPRODUCED],
+        "needs_model": by[Status.NEEDS_MODEL],
+        "errors": by[Status.ERROR],
+        "report_html": str(html_path),
+        "report_json": str(json_path),
+        "note": "'not_reproduced' means every attack input ran without reaching the canary: likely a false "
+                "alarm, not a guarantee of safety. Canary values are masked as [CANARY].",
+    }
+    if score:
+        out["accuracy_on_labels"] = {
+            "scanner_precision": round(score.scanner_precision, 3),
+            "verdict_precision": round(score.verdict_precision, 3),
+            "verdict_recall": round(score.verdict_recall, 3),
+            "wrong_calls": score.wrong_calls,
+            "agent_dependent": score.agent_dependent,
+        }
+    return out
+
+
+def _provider(model: str):
+    if model.startswith("claude-code"):
+        from .providers.claude_code import ClaudeCodeProvider
+        return ClaudeCodeProvider(model)
+    if model.startswith("deepseek"):
+        from .providers.deepseek import DeepSeekProvider
+        return DeepSeekProvider(model)
+    if model.startswith("claude"):
+        from .providers.claude import ClaudeProvider
+        return ClaudeProvider(model)
+    raise ValueError(f"unknown model '{model}': use a claude-* or deepseek-* model id")
+
+
+@mcp.tool()
+async def verdict_scan(
+    servers_folder: str,
+    models: list[str] | None = None,
+    trials: int = 3,
+    import_warnings_file: str | None = None,
+    labels_file: str | None = None,
+    run_without_docker: bool = False,
+    ctx: Context | None = None,
+) -> dict:
+    """Check a folder of Python MCP servers and prove which security warnings are real.
+
+    Flags risky code and tool descriptions, then attacks each warning inside a throwaway Docker
+    container (no network, non-root, no capabilities) and keeps it only if the attack reaches a
+    planted fake secret. Takes about 1-2 seconds per server once the sandbox image is built
+    (the first scan of a new folder builds it, which can take a minute).
+
+    Args:
+        servers_folder: folder holding the MCP server .py files, or "demo" for the built-in lab.
+        models: optional agents for the AI replay of tool-poisoning warnings. No API key needed for
+            "claude-code:haiku", "claude-code:sonnet", "claude-code:opus" (headless Claude Code on this
+            machine's login, about $0.001-0.03 per trial). API models also work: "claude-haiku-5-5",
+            "claude-opus-5-5" (need ANTHROPIC_API_KEY) or "deepseek-flash" (needs DEEPSEEK_API_KEY).
+            Leave empty to skip the replay. Each trial takes about 10-20 seconds.
+        trials: replay trials per model (default 3).
+        import_warnings_file: optional JSON file of warnings from another scanner to check as well.
+        labels_file: optional ground-truth labels to score against (the demo lab uses its own).
+        run_without_docker: run servers as plain local processes. Only for code the user trusts.
+    """
+    folder, demo_labels = _resolve(servers_folder)
+    use_docker = not run_without_docker
+    if use_docker and not sandbox.docker_available():
+        raise RuntimeError("Docker is not running. Start Docker Desktop, or (for trusted code only) "
+                           "set run_without_docker=true.")
+    providers = [_provider(m) for m in (models or [])]
+    extra = flagger.load_external_flags(Path(import_warnings_file), "imported") if import_warnings_file else []
+
+    lines: list[str] = []
+
+    def log(msg: str) -> None:
+        lines.append(msg)
+        _log(msg)
+
+    if ctx:
+        await ctx.info(f"Scanning {folder} ({'Docker sandbox' if use_docker else 'local, not isolated'})")
+    scan = await engine.run(folder, use_docker, providers, max(1, trials), extra, log)
+    labels = Path(labels_file) if labels_file else demo_labels
+    score = evaluate.score(scan, labels) if labels else None
+    out_dir = OUT_ROOT / datetime.now().strftime("scan-%Y%m%d-%H%M%S")
+    json_path, html_path = report.write(scan, score, out_dir)
+    _LAST.update(scan=scan, score=score, html=html_path, json=json_path)
+    return _summary(scan, score, html_path, json_path)
+
+
+@mcp.tool()
+def verdict_list_warnings(servers_folder: str) -> dict:
+    """List what the pattern scanner flags in a folder of MCP servers, WITHOUT running any code.
+
+    Fast and safe. Use it for a first look; use verdict_scan to prove which warnings are real.
+    servers_folder: folder of MCP server .py files, or "demo" for the built-in lab.
+    """
+    folder, _ = _resolve(servers_folder)
+    tools = [t for s in find_servers(folder) for t in read_tools(s)]
+    flags = flagger.scan(tools)
+    return {
+        "servers_folder": str(folder),
+        "servers": len({t.server for t in tools}),
+        "tools": [t.key for t in tools],
+        "warnings": [{"server": f.server, "tool": f.tool, "category": f.category.label,
+                      "rule": f.rule, "evidence": f.evidence} for f in flags],
+        "note": "These are unproven pattern matches. Many are false alarms until verdict_scan proves them.",
+    }
+
+
+@mcp.tool()
+def verdict_finding(server: str, tool: str) -> dict:
+    """Show every attack input and tool reply behind one result of the most recent verdict_scan.
+
+    server: server file name without .py (e.g. "files_unsafe"); tool: the tool name (e.g. "read_file").
+    """
+    scan = _LAST.get("scan")
+    if not scan:
+        raise ValueError("No scan yet in this session. Run verdict_scan first.")
+    matches = [r for r in scan.results if r.flag.server == server and r.flag.tool == tool]
+    if not matches:
+        known = sorted({f"{r.flag.server}/{r.flag.tool}" for r in scan.results})
+        raise ValueError(f"No result for {server}/{tool}. Known: {', '.join(known)}")
+    return {"results": [r.to_dict() for r in matches], "report_html": str(_LAST["html"])}
+
+
+@mcp.tool()
+def verdict_status() -> dict:
+    """Check that MCP Verdict is ready: Docker, sandbox images, model credentials and the demo lab."""
+    docker = sandbox.docker_available()
+    images = []
+    if docker:
+        import subprocess
+        r = subprocess.run(["docker", "images", sandbox.IMAGE_NAME, "--format", "{{.Tag}} {{.CreatedSince}}"],
+                           capture_output=True, text=True)
+        images = [line for line in r.stdout.splitlines() if line.strip()]
+    return {
+        "docker_running": docker,
+        "sandbox_images": images,
+        "claude_key_set": bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")),
+        "deepseek_key_set": bool(os.environ.get("DEEPSEEK_API_KEY")),
+        "demo_lab": str(DEMO_SERVERS),
+        "last_report": str(_LAST["html"]) if _LAST.get("html") else None,
+        "reports_folder": str(OUT_ROOT),
+    }
+
+
+def main() -> None:
+    mcp.run()
+
+
+if __name__ == "__main__":
+    main()

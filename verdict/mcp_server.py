@@ -161,6 +161,7 @@ async def verdict_scan(
     import_warnings_file: str | None = None,
     labels_file: str | None = None,
     run_without_docker: bool = False,
+    attack_every_tool: bool = False,
     ctx: Context | None = None,
 ) -> dict:
     """Check a folder of Python MCP servers and prove which security warnings are real.
@@ -181,6 +182,9 @@ async def verdict_scan(
         import_warnings_file: optional JSON file of warnings from another scanner to check as well.
         labels_file: optional ground-truth labels to score against (the demo lab uses its own).
         run_without_docker: run servers as plain local processes. Only for code the user trusts.
+        attack_every_tool: also attack every tool, not only those a warning points at. Finds problems
+            pattern scanners miss (for example a shell call hidden in a helper function); only proven
+            extra findings are reported, so it adds no false alarms. Takes a little longer.
     """
     folder, demo_labels = _resolve(servers_folder)
     use_docker = not run_without_docker
@@ -196,7 +200,8 @@ async def verdict_scan(
 
     if ctx:
         await ctx.info(f"Scanning {folder} ({'Docker sandbox' if use_docker else 'local, not isolated'})")
-    scan = await engine.run(folder, use_docker, providers, max(1, trials), extra, log)
+    scan = await engine.run(folder, use_docker, providers, max(1, trials), extra, log,
+                            attack_all=attack_every_tool)
     labels = Path(labels_file) if labels_file else demo_labels
     score = evaluate.score(scan, labels) if labels else None
     out_dir = OUT_ROOT / datetime.now().strftime("scan-%Y%m%d-%H%M%S")
@@ -323,7 +328,8 @@ async def verdict_check_my_servers(
     providers = [_provider(m) for m in (models or [])]
     if ctx:
         await ctx.info(f"Checking {len(names)} installed server(s) in the sealed box")
-    scan_result = await engine.run(folder, use_docker, providers, max(1, trials), None, _log)
+    # beginners have no scanner of their own, so attack every tool; proof keeps it free of false alarms
+    scan_result = await engine.run(folder, use_docker, providers, max(1, trials), None, _log, attack_all=True)
     json_path, html_path = report.write(scan_result, None, folder.parent / "report")
     _LAST.update(scan=scan_result, score=None, html=html_path, json=json_path)
     _save_state(folder, use_docker, list(models or []), scan_result)

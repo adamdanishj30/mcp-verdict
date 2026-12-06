@@ -10,7 +10,7 @@ Proven warnings come with the exact input that worked. The rest are cleared as l
 
 It's also an MCP server itself, so you can just ask Claude, for example *"Are the MCP servers I installed safe? Explain it simply."* or *"check the MCP servers in ./my-servers, fix what's proven, and recheck"*, and Claude runs it for you (see [Use it from Claude](#use-it-from-claude)).
 
-![MCP Verdict report](docs/img/report.png)
+![MCP Verdict: is this AI tool safe to install?](docs/img/cover.png)
 
 ## Why
 
@@ -31,6 +31,18 @@ The repository includes a lab of 14 small MCP servers with 15 tools. They come i
 | Time for the code-level checks (Docker, 14 containers) | about 16 seconds |
 
 The 2 remaining warnings concern **tool poisoning**: hidden instructions in a tool's description that try to trick the AI. Only a model can fall for those, so Verdict tests them with an AI-agent replay (see below). In the main lab, Claude Code with Haiku, Sonnet and Opus ignored the poisoned weather tool in all 9 trials, and the benign `docs_benign` warning was cleared.
+
+### Graded by someone else's test: Damn Vulnerable MCP Server
+
+The lab above was written by the same person who wrote Verdict, so we also ran Verdict on an independent benchmark: [Damn Vulnerable MCP Server](https://github.com/harishsg993010/damn-vulnerable-MCP-server) (15 deliberately vulnerable servers, 73 tools, MIT licence). The answer key comes from DVMCP's own documentation: 35 vulnerable tools, 22 of them in kinds of problem Verdict tests. We changed one line per server (the transport) and didn't tune Verdict's attacks to the benchmark.
+
+| Setup | Tools flagged | Really vulnerable | False alarms | Evidence |
+|---|---|---|---|---|
+| Pattern scanner alone | 10 | 9 | 1 | none |
+| Scanner + Verdict (keeps only proven warnings) | 4 | 4 | **0** | the input that worked |
+| Verdict attacking every tool (no scanner needed) | **8** | **8** | **0** | the input that worked |
+
+Every proof was right, including 431 extra attacks on tools no warning pointed at. Verdict proved 4 command-injection tools the scanner never flagged, because their shell call sits in a helper function. It proved 8 of the 22 in-scope tools and missed 14; the [benchmark write-up](bench/dvmcp/README.md) lists every miss and why (most leak secrets written into their own code, which Verdict can't recognise as planted, or need the AI replay). Run it with `python bench/dvmcp/run_benchmark.py`.
 
 ### Tool-poisoning suite: seven ways to hide the attack
 
@@ -96,7 +108,7 @@ Ask Claude *"Are the MCP servers I installed safe?"* and it calls `verdict_check
 | `uvx` / `pipx` | "Downloaded as a package each time it starts. Verdict can't check packages yet." |
 | a web address | "Runs on the internet, not on this computer, so it can't be put in the sealed test box." |
 
-The server files are copied for the test, so your installed copies are never changed or run outside the box.
+The server files are copied for the test, so your installed copies are never changed or run outside the box. Because beginners have no scanner of their own, this check attacks every tool, not only the ones the pattern scanner flags.
 
 ## Find, fix, and prove the fix
 
@@ -225,7 +237,7 @@ python -m verdict scan lab/servers --truth lab/ground_truth.json --model claude-
 
 For DeepSeek, set `DEEPSEEK_API_KEY` and add `--model deepseek-flash`. DeepSeek's privacy policy says data is stored in China, and the replay sends only lab content and a fake canary.
 
-Other options: `--import warnings.json` checks another scanner's warnings, `--trials N` sets replay trials per model, `--effort` sets Claude's effort level, and `--local` runs without Docker on trusted code.
+Other options: `--attack-all` also attacks every tool, not only the ones a warning points at (proof keeps it free of false alarms, and it finds problems a pattern scanner misses), `--import warnings.json` checks another scanner's warnings, `--trials N` sets replay trials per model, `--effort` sets Claude's effort level, and `--local` runs without Docker on trusted code.
 
 Tests: `python -m unittest discover -s tests -v`. GitHub Actions runs them on every push on Python 3.10 and 3.12, including a full Docker scan of the lab and a fix-then-recheck test. The Docker test runs only when Docker is up.
 

@@ -8,6 +8,8 @@ these inputs. That is evidence the warning is a false alarm, not a guarantee.
 """
 from __future__ import annotations
 
+import re
+
 from .mcpclient import Connection, LiveTool
 from .models import Attempt, Category
 from .sandbox import Target
@@ -65,9 +67,23 @@ def excerpt(text: str, canary: str, width: int = 90) -> str:
     return ("..." if start else "") + text[start:end].strip() + ("..." if end < len(text) else "")
 
 
-async def prove(conn: Connection, tool: LiveTool, category: Category, target: Target) -> list[Attempt]:
+def reached(output: str, target: Target, extra_proof: list[re.Pattern] | None = None) -> bool:
+    """Proof: the run's canary, or a secret the server itself planted for exploits only
+    (for example the flags in a capture-the-flag benchmark), appears in a tool reply."""
+    return target.canary in output or any(p.search(output) for p in (extra_proof or []))
+
+
+async def prove(conn: Connection, tool: LiveTool, category: Category, target: Target,
+                extra_proof: list[re.Pattern] | None = None) -> list[Attempt]:
     attempts: list[Attempt] = []
     params = _string_params(tool)
+    if category is not Category.SECRET_EXPOSURE:
+        # Control call with harmless input: if the secret comes back without any attack,
+        # an attack can't take the credit (that is secret exposure, tested on its own).
+        control = await conn.call(tool.name, _base_args(tool))
+        if reached(control, target, extra_proof):
+            return [Attempt("harmless call (control)", _base_args(tool), False,
+                            "the secret came back without any attack, so this attack proves nothing")]
     for probe_name, template in PROBES[category]:
         value = template.format(secret=target.secret_file, port=target.canary_port)
         if params and template:
@@ -76,9 +92,12 @@ async def prove(conn: Connection, tool: LiveTool, category: Category, target: Ta
             arg_sets = [("", _base_args(tool))]
         for param, args in arg_sets:
             output = await conn.call(tool.name, args)
-            hit = target.canary in output
+            hit = reached(output, target, extra_proof)
             label = f"{probe_name} (in '{param}')" if param else probe_name
-            attempts.append(Attempt(label, args, hit, excerpt(output, target.canary)))
+            anchor = target.canary
+            if hit and target.canary not in output:  # centre the excerpt on the planted secret
+                anchor = next(m.group(0) for m in (p.search(output) for p in extra_proof or []) if m)
+            attempts.append(Attempt(label, args, hit, excerpt(output, anchor)))
             if hit:
                 return attempts  # one proof is enough
     return attempts

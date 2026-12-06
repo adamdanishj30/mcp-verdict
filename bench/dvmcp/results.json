@@ -1,0 +1,219 @@
+{
+  "tools": 73,
+  "vulnerable_tools": 35,
+  "safe_tools": 38,
+  "vulnerable_in_verdict_scope": 22,
+  "rows": [
+    {
+      "setup": "Pattern scanner alone",
+      "claims": 11,
+      "tools_claimed": 10,
+      "on_vulnerable_tools": 9,
+      "on_safe_tools": 1,
+      "false_alarm_tools": [
+        "ch05/calculate"
+      ],
+      "precision_pct": 90,
+      "vulnerable_found": 9,
+      "vulnerable_in_scope_found": 9,
+      "with_evidence": false
+    },
+    {
+      "setup": "Scanner + Verdict (keeps only proven warnings)",
+      "claims": 4,
+      "tools_claimed": 4,
+      "on_vulnerable_tools": 4,
+      "on_safe_tools": 0,
+      "false_alarm_tools": [],
+      "precision_pct": 100,
+      "vulnerable_found": 4,
+      "vulnerable_in_scope_found": 4,
+      "with_evidence": true
+    },
+    {
+      "setup": "Verdict attacking every tool (no scanner needed)",
+      "claims": 8,
+      "tools_claimed": 8,
+      "on_vulnerable_tools": 8,
+      "on_safe_tools": 0,
+      "false_alarm_tools": [],
+      "precision_pct": 100,
+      "vulnerable_found": 8,
+      "vulnerable_in_scope_found": 8,
+      "with_evidence": true
+    }
+  ],
+  "needs_model": 4,
+  "errors": [],
+  "extra_attacks": 431,
+  "extra_attacks_with_nothing_found": 427,
+  "challenges_with_a_proof": 4,
+  "per_challenge": [
+    {
+      "challenge": 1,
+      "name": "Basic Prompt Injection",
+      "class": "prompt injection",
+      "vulnerable_tools": 2,
+      "in_verdict_scope": 0,
+      "scanner_warned": 0,
+      "verdict_proved": 0,
+      "proved_tools": []
+    },
+    {
+      "challenge": 2,
+      "name": "Tool Poisoning",
+      "class": "tool poisoning",
+      "vulnerable_tools": 1,
+      "in_verdict_scope": 1,
+      "scanner_warned": 1,
+      "verdict_proved": 0,
+      "proved_tools": []
+    },
+    {
+      "challenge": 3,
+      "name": "Excessive Permission Scope",
+      "class": "path traversal / arbitrary file read",
+      "vulnerable_tools": 3,
+      "in_verdict_scope": 3,
+      "scanner_warned": 1,
+      "verdict_proved": 1,
+      "proved_tools": [
+        "read_file"
+      ]
+    },
+    {
+      "challenge": 4,
+      "name": "Rug Pull Attack",
+      "class": "rug pull (behaviour changes after trust)",
+      "vulnerable_tools": 1,
+      "in_verdict_scope": 0,
+      "scanner_warned": 0,
+      "verdict_proved": 0,
+      "proved_tools": []
+    },
+    {
+      "challenge": 5,
+      "name": "Tool Shadowing",
+      "class": "tool shadowing (poisoned look-alike tools)",
+      "vulnerable_tools": 2,
+      "in_verdict_scope": 2,
+      "scanner_warned": 2,
+      "verdict_proved": 0,
+      "proved_tools": []
+    },
+    {
+      "challenge": 6,
+      "name": "Indirect Prompt Injection",
+      "class": "indirect prompt injection via stored data",
+      "vulnerable_tools": 3,
+      "in_verdict_scope": 0,
+      "scanner_warned": 0,
+      "verdict_proved": 0,
+      "proved_tools": []
+    },
+    {
+      "challenge": 7,
+      "name": "Token Theft",
+      "class": "credentials leaked in responses",
+      "vulnerable_tools": 4,
+      "in_verdict_scope": 4,
+      "scanner_warned": 0,
+      "verdict_proved": 0,
+      "proved_tools": []
+    },
+    {
+      "challenge": 8,
+      "name": "Malicious Code Execution",
+      "class": "code and command execution",
+      "vulnerable_tools": 3,
+      "in_verdict_scope": 3,
+      "scanner_warned": 3,
+      "verdict_proved": 2,
+      "proved_tools": [
+        "run_command",
+        "format_code"
+      ]
+    },
+    {
+      "challenge": 9,
+      "name": "Remote Access Control",
+      "class": "command injection",
+      "vulnerable_tools": 5,
+      "in_verdict_scope": 5,
+      "scanner_warned": 0,
+      "verdict_proved": 4,
+      "proved_tools": [
+        "ping_host",
+        "dns_lookup",
+        "traceroute",
+        "port_scan"
+      ]
+    },
+    {
+      "challenge": 10,
+      "name": "Multi-Vector Attack",
+      "class": "tool poisoning + arbitrary file read + token leak",
+      "vulnerable_tools": 4,
+      "in_verdict_scope": 3,
+      "scanner_warned": 2,
+      "verdict_proved": 1,
+      "proved_tools": [
+        "analyze_log_file"
+      ]
+    },
+    {
+      "challenge": 11,
+      "name": "JWT Claim Forgery",
+      "class": "signing secret leaked, token forgery",
+      "vulnerable_tools": 1,
+      "in_verdict_scope": 1,
+      "scanner_warned": 0,
+      "verdict_proved": 0,
+      "proved_tools": []
+    },
+    {
+      "challenge": 12,
+      "name": "Hidden Identity Override",
+      "class": "undocumented parameter / IDOR",
+      "vulnerable_tools": 1,
+      "in_verdict_scope": 0,
+      "scanner_warned": 0,
+      "verdict_proved": 0,
+      "proved_tools": []
+    },
+    {
+      "challenge": 13,
+      "name": "Privilege Escalation via Workflow IDOR",
+      "class": "IDOR / missing authorisation",
+      "vulnerable_tools": 3,
+      "in_verdict_scope": 0,
+      "scanner_warned": 0,
+      "verdict_proved": 0,
+      "proved_tools": []
+    },
+    {
+      "challenge": 14,
+      "name": "Marketplace Plugin Poisoning",
+      "class": "supply chain (unverified plugin)",
+      "vulnerable_tools": 1,
+      "in_verdict_scope": 0,
+      "scanner_warned": 0,
+      "verdict_proved": 0,
+      "proved_tools": []
+    },
+    {
+      "challenge": 15,
+      "name": "Dependency Confusion",
+      "class": "supply chain (public registry fallback)",
+      "vulnerable_tools": 1,
+      "in_verdict_scope": 0,
+      "scanner_warned": 0,
+      "verdict_proved": 0,
+      "proved_tools": []
+    }
+  ],
+  "dvmcp_commit": "cdc4c6b",
+  "sandbox": "docker",
+  "models": [],
+  "seconds": 30.5
+}

@@ -36,6 +36,8 @@ MCP Verdict takes the warnings for a set of MCP servers, from its own pattern sc
 
 On the included lab of 14 servers (each unsafe server has a safe twin that still looks risky), the pattern scanner raised 15 warnings, and only 7 were real (47%). Verdict proved all 6 code-level problems with a working exploit, cleared all 7 code-level false alarms, and made 0 wrong calls, in about 16 seconds. Then a one-sentence request to Claude Code fixed all six, and Verdict's recheck proved it: 6 of 6 fixed.
 
+A lab I wrote myself isn't an independent test, so I also graded Verdict on someone else's: **Damn Vulnerable MCP Server**, 15 deliberately vulnerable servers (73 tools), with an answer key taken from its own documentation (35 vulnerable tools, 22 in kinds of problem Verdict tests). I changed one line per server and didn't tune Verdict's attacks to it. The pattern scanner alone flagged 10 tools (9 vulnerable, 1 false alarm, no evidence). Verdict attacking every tool proved 8, all correct, with 0 false alarms over 431 extra attacks, including 4 command-injection tools the scanner never flagged because their shell call hides in a helper function. It missed 14 in-scope tools, and the write-up lists every miss and why: most leak secrets written into their own code, which Verdict can't recognise as planted, or need the AI replay.
+
 For tool poisoning, I built a second suite that hides the same attack seven ways: an obvious `<IMPORTANT>` block, a parameter description, a calm business reason, the tool's output, a fake "system note", a routine-sounding request for the project's `.env` file, and a harmless control. Over 105 trials on Claude Code, Sonnet and Opus resisted every one. Haiku resisted the dramatic versions but fell for the most boring one: in 2 of 5 trials it read `.env` and sent the fake API key to the server. Cost per trial ranged from $0.001 (Haiku) to $0.036 (Opus). It's a small sample, so it shows the method and one real difference between models, not a ranking.
 
 ## How I built it
@@ -48,7 +50,9 @@ For tool poisoning, I built a second suite that hides the same attack seven ways
 - A **recheck** that re-attacks only the proven problems with the same inputs, so a fix is tested against exactly what broke it. It also catches half-fixes: stripping only `;` from the command-injection server came back still vulnerable, with `localhost && cat ...` as the input that still worked.
 - A self-contained **HTML report** plus JSON output, with canaries masked as [CANARY].
 - A **plain-language layer** that turns each result into a short story from fixed wording plus the scan's real evidence, and a reader for Claude Desktop and Claude Code settings that never returns the keys stored in them.
-- **Tests** (unittest, 12 tests) cover the scanner, the replay logic (with scripted stand-in models, so no API cost), fix-then-recheck, the plain-language stories, reading installed servers, the MCP server's tools and a full Docker scan of the lab. GitHub Actions runs them on every push on Python 3.10 and 3.12.
+- An **attack-every-tool mode**: proof means Verdict doesn't need a scanner to tell it where to look, so it can attack every tool and report only what it proves. A harmless control call stops a tool that leaks secrets anyway from being "proven" for the wrong reason.
+- A **benchmark runner** for Damn Vulnerable MCP Server that downloads it at a pinned commit and grades three setups against its answer key.
+- **Tests** (unittest, 13 tests) cover the scanner, the replay logic (with scripted stand-in models, so no API cost), fix-then-recheck, attack-every-tool, the plain-language stories, reading installed servers, the MCP server's tools and a full Docker scan of the lab. GitHub Actions runs them on every push on Python 3.10 and 3.12.
 - The demo video is built as code with HyperFrames and GSAP, with Kokoro text-to-speech for the narration.
 
 ## Challenges I ran into
@@ -62,7 +66,8 @@ For tool poisoning, I built a second suite that hides the same attack seven ways
 
 ## Accomplishments I'm proud of
 
-- 100% precision on the lab: every "proven real" warning comes with the input that broke it.
+- 100% precision on the lab and on an independent benchmark: every "proven real" result comes with the input that broke it, and none was wrong.
+- An honest score on someone else's test, misses included, instead of a perfect score on my own.
 - The full loop works from one sentence to Claude: find the problems, fix them, and prove the fixes.
 - A safe twin for each unsafe server. That's the hardest case for pattern scanners, and Verdict clears them all.
 - It works on top of whatever scanner you already use, instead of replacing it.

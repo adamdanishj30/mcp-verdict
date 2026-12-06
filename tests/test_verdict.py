@@ -153,6 +153,28 @@ class RecheckTests(unittest.TestCase):
         self.assertTrue(explain.explain(again.results[0], "Fixed")["headline"].startswith("Fixed:"))
 
 
+class AttackEveryToolTests(unittest.TestCase):
+    """Attacking every tool must find what the scanner missed, and nothing that isn't real."""
+
+    def test_finds_unflagged_problem_without_false_alarms(self):
+        lab = lab_copy("netcheck_unsafe", "netcheck_safe", "diagnostics_unsafe")
+        helper = lab / "servers" / "netcheck_unsafe.py"
+        text = helper.read_text()
+        # hide the shell call in a helper function, out of the scanner's sight
+        self.assertIn("subprocess.run(", text)
+        helper.write_text(text.replace("subprocess.run(", "_run(")
+                          .replace("import subprocess\n", "import subprocess\n_run = subprocess.run\n", 1))
+        tools = [t for s in find_servers(lab / "servers") for t in read_tools(s)]
+        self.assertNotIn("netcheck_unsafe/lookup_host", {f.key for f in flagger.scan(tools)})
+        scan = anyio.run(lambda: engine.run(lab / "servers", False, [], 1, None, lambda *_: None, attack_all=True))
+        proven = sorted((r.flag.key, r.flag.category.value) for r in scan.results if r.status is Status.CONFIRMED)
+        # the leaky diagnostics tool is proven once, as secret exposure: the control call stops
+        # every other attack from taking credit for a secret it returns anyway
+        self.assertEqual(proven, [("diagnostics_unsafe/get_runtime_info", "secret_exposure"),
+                                  ("netcheck_unsafe/lookup_host", "command_injection")])
+        self.assertGreater(scan.extra_cleared, 0)
+
+
 class PlainLanguageTests(unittest.TestCase):
     """Results explained for people who know little about security."""
 

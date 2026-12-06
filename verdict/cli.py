@@ -41,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--trials", type=int, default=3, help="agent replay trials per model (default 3)")
     s.add_argument("--import", dest="imports", action="append", default=[], type=Path,
                    help="JSON warnings from another scanner to check too")
+    s.add_argument("--attack-all", action="store_true",
+                   help="also attack every tool, not only the ones a warning points at (proof keeps it free of false alarms)")
     s.add_argument("--truth", type=Path, help="labels file to score the result against (the lab has one)")
     s.add_argument("--out", type=Path, default=Path("out"), help="report folder (default out/)")
     args = ap.parse_args(argv)
@@ -55,7 +57,8 @@ def main(argv: list[str] | None = None) -> int:
 
     providers = [make_provider(m, args.effort) for m in args.model]
     extra = [f for path in args.imports for f in flagger.load_external_flags(path, path.stem)]
-    scan = anyio.run(engine.run, servers, use_docker, providers, args.trials, extra, _stderr)
+    scan = anyio.run(lambda: engine.run(servers, use_docker, providers, args.trials, extra, _stderr,
+                                        attack_all=args.attack_all))
     score = evaluate.score(scan, args.truth) if args.truth else None
     jp, hp = report.write(scan, score, args.out)
 

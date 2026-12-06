@@ -15,7 +15,7 @@ import anyio
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from verdict import agent, engine, evaluate, flagger, report, sandbox  # noqa: E402
+from verdict import agent, engine, evaluate, explain, flagger, installed, report, sandbox  # noqa: E402
 from verdict.discover import find_servers, read_tools  # noqa: E402
 from verdict.models import Category, Status  # noqa: E402
 from verdict.providers.base import Episode  # noqa: E402
@@ -148,6 +148,64 @@ class RecheckTests(unittest.TestCase):
         self.assertEqual(len(again.results), 1)
         self.assertIs(again.results[0].status, Status.NOT_REPRODUCED)
         self.assertEqual(report.recheck_label(again, again.results[0]), ("Fixed", "ok"))
+        lights = explain.server_verdicts(again.results, [], recheck=True)
+        self.assertEqual([(v["server"], v["verdict"]) for v in lights], [("files_unsafe", "Fixed")])
+        self.assertTrue(explain.explain(again.results[0], "Fixed")["headline"].startswith("Fixed:"))
+
+
+class PlainLanguageTests(unittest.TestCase):
+    """Results explained for people who know little about security."""
+
+    def test_stories_and_traffic_lights(self):
+        lab = lab_copy("files_unsafe", "files_safe")
+        scan = anyio.run(engine.run, lab / "servers", False, [], 1, None, lambda *_: None)
+        lights = {v["server"]: v["light"] for v in explain.server_verdicts(scan.results, [t.server for t in scan.tools])}
+        self.assertEqual(lights, {"files_unsafe": "red", "files_safe": "green"})
+        story = next(explain.explain(r) for r in scan.results if r.status is Status.CONFIRMED)
+        self.assertTrue(story["headline"].startswith("Proven:"))
+        for key in ("what_we_checked", "fake_secret_we_planted", "what_happened", "loophole",
+                    "why_it_matters", "how_to_fix"):
+            self.assertTrue(story[key], key)
+        self.assertIn("../", story["what_happened"])
+        cleared = next(explain.explain(r) for r in scan.results if r.status is Status.NOT_REPRODUCED)
+        self.assertTrue(cleared["headline"].startswith("Probably a false alarm"))
+        self.assertNotIn("loophole", cleared)
+        self.assertIn("In plain English", report.to_html(scan, None))
+
+    def test_local_temp_path_is_hidden(self):
+        lab = lab_copy("netcheck_unsafe")
+        scan = anyio.run(engine.run, lab / "servers", False, [], 1, None, lambda *_: None)
+        story = explain.explain(next(r for r in scan.results if r.status is Status.CONFIRMED))
+        self.assertIn("<sandbox>/secrets/api_key.txt", story["what_happened"])
+        self.assertNotIn("verdict-root", story["what_happened"])
+
+
+class InstalledServersTests(unittest.TestCase):
+    """Reading the servers a person already installed in Claude."""
+
+    def test_classify_and_never_leak_settings(self):
+        tmp = Path(tempfile.mkdtemp())
+        cfg = tmp / "claude_desktop_config.json"
+        lab = (LAB / "servers").as_posix()
+        cfg.write_text(json.dumps({"mcpServers": {
+            "my-files": {"command": "python", "args": [f"{lab}/files_unsafe.py"], "env": {"API_KEY": "sk-not-shown"}},
+            "notes": {"command": "uv", "args": ["--directory", lab, "run", "notes_safe.py"]},
+            "github": {"command": "npx", "args": ["-y", "some-js-server", "--token", "tok-not-shown"]},
+            "remote": {"type": "http", "url": "https://example.com/mcp"},
+            "fetch": {"command": "uvx", "args": ["some-python-package"]},
+            "module": {"command": "python", "args": ["-m", "some.module"]},
+        }}))
+        items = {i.name: i for i in installed.find_installed([("Claude Desktop", cfg)])}
+        self.assertEqual({n for n, i in items.items() if i.checkable}, {"my-files", "notes"})
+        self.assertIn("JavaScript", items["github"].reason)
+        self.assertIn("internet", items["remote"].reason)
+        self.assertIn("package", items["fetch"].reason)
+        self.assertIn("module", items["module"].reason)
+        blob = json.dumps([i.to_dict() for i in items.values()])
+        self.assertNotIn("not-shown", blob)
+        staged = installed.stage(list(items.values()), tmp / "staged")
+        self.assertEqual(staged, {"my_files": "my-files", "notes": "notes"})
+        self.assertEqual(len(find_servers(tmp / "staged")), 2)
 
 
 class McpServerTests(unittest.TestCase):
@@ -155,7 +213,7 @@ class McpServerTests(unittest.TestCase):
         from verdict import mcp_server
         names = {t.name for t in anyio.run(mcp_server.mcp.list_tools)}
         self.assertEqual(names, {"verdict_scan", "verdict_list_warnings", "verdict_finding", "verdict_status",
-                                 "verdict_recheck", "verdict_copy_demo"})
+                                 "verdict_recheck", "verdict_copy_demo", "verdict_check_my_servers"})
         out = mcp_server.verdict_list_warnings("demo")
         self.assertEqual(len(out["warnings"]), 15)
         self.assertEqual(len(mcp_server.verdict_list_warnings("poisoning")["warnings"]), 7)

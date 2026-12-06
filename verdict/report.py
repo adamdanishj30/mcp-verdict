@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .engine import Scan
 from .evaluate import Score
+from . import explain
 from .models import Status
 
 STATUS_TEXT = {
@@ -82,6 +83,41 @@ def recheck_label(scan: Scan, r) -> tuple[str, str] | None:
     if r.status is Status.ERROR and "not published" in r.detail:
         return "Tool removed", "muted"
     return None
+
+
+def _plain_html(scan: Scan) -> str:
+    """The plain-language part: one verdict per server, then each finding as a short story."""
+    labels = {id(r): (recheck_label(scan, r) or (None,))[0] for r in scan.results} if scan.previous else {}
+    lights = "".join(
+        f"<div class='light {v['light']}'><span class='lamp'></span><div><b>{escape(v['server'])}</b>"
+        f"<div class='lv'>{escape(v['verdict'])}</div><div class='sub2'>{escape(v['why'])}</div></div></div>"
+        for v in explain.server_verdicts(scan.results, [] if scan.previous else [t.server for t in scan.tools],
+        recheck=bool(scan.previous)))
+    rows = {"open": [], "quiet": []}
+    steps = (("what_we_checked", "What we checked"), ("fake_secret_we_planted", "Fake secret we hid"),
+             ("what_happened", "What happened"), ("loophole", "The loophole"),
+             ("why_it_matters", "Why it matters"), ("how_to_fix", "How to fix it"))
+    rank = {Status.CONFIRMED: 0, Status.NEEDS_MODEL: 1, Status.ERROR: 1, Status.NOT_REPRODUCED: 2}
+    for r in sorted(scan.results, key=lambda r: (rank[r.status], r.flag.key)):
+        e = explain.explain(r, labels.get(id(r)))
+        if e["result"] in ("not_proven", "fixed") and not (e["result"] == "not_proven" and r.flag.category.needs_model):
+            rows["quiet"].append(f"<li><b>{escape(e['server'])}</b> · {escape(e['headline'])}</li>")
+            continue
+        cls = {"proven": "bad", "still_open": "bad"}.get(e["result"], "warn")
+        dl = "".join(f"<dt>{label}</dt><dd>{escape(e[key])}</dd>" for key, label in steps if e.get(key))
+        rows["open"].append(f"<article class='story {cls}'><h3>{escape(e['headline'])} <span class='srvname'>{escape(e['server'])}</span></h3>"
+                            f"<dl>{dl}</dl><p class='tech'>Technical name: {escape(e['technical_name'])}</p></article>")
+    quiet_title = "Fixed" if scan.previous else "Probably false alarms"
+    quiet = (f"<details class='quiet'><summary>{quiet_title} ({len(rows['quiet'])})</summary>"
+             f"<ul>{''.join(rows['quiet'])}</ul></details>") if rows["quiet"] else ""
+    return f"""
+<section class="card plain">
+  <h2>In plain English</h2>
+  <p class="sub">{escape(explain.HOW_IT_WORKS)}</p>
+  <div class="lights">{lights}</div>
+  {''.join(rows['open'])}
+  {quiet}
+</section>"""
 
 
 def to_html(scan: Scan, score: Score | None) -> str:
@@ -173,6 +209,21 @@ ul.ev {{ list-style:none; padding:0; margin:8px 0 0 }} ul.ev li {{ margin-bottom
 .tag.hit {{ background:var(--badbg); color:var(--bad) }} .tag.miss {{ background:var(--mutedbg); color:var(--muted) }}
 .warnline {{ color:var(--warn) }} .okline {{ color:var(--ok) }}
 footer {{ color:var(--sub); font-size:13px; margin-top:24px }}
+.plain h3 {{ font-size:16px; margin:0 0 10px }}
+.lights {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px; margin:6px 0 18px }}
+.light {{ display:flex; gap:12px; align-items:flex-start; border:1px solid var(--line); border-radius:10px; padding:12px 14px }}
+.lamp {{ flex:none; width:14px; height:14px; border-radius:50%; margin-top:4px }}
+.light.red .lamp {{ background:var(--bad) }} .light.amber .lamp {{ background:var(--warn) }} .light.green .lamp {{ background:var(--ok) }}
+.light .lv {{ font-weight:600 }} .light.red .lv {{ color:var(--bad) }} .light.amber .lv {{ color:var(--warn) }} .light.green .lv {{ color:var(--ok) }}
+.sub2 {{ color:var(--sub); font-size:13px }}
+.story {{ border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-top:12px }}
+.story.bad h3 {{ color:var(--bad) }} .story.warn h3 {{ color:var(--warn) }}
+.story dl {{ display:grid; grid-template-columns:170px 1fr; gap:6px 14px; margin:0 }}
+.story dt {{ color:var(--sub); font-weight:600; font-size:13.5px }} .story dd {{ margin:0 }}
+@media (max-width:640px) {{ .story dl {{ grid-template-columns:1fr }} .story dd {{ margin-bottom:6px }} }}
+.srvname {{ color:var(--sub); font-weight:500; font-size:13px; margin-left:6px }}
+.tech {{ color:var(--sub); font-size:12.5px; margin:10px 0 0 }}
+details.quiet {{ margin-top:14px }} details.quiet ul {{ margin:8px 0 0; padding-left:18px; color:var(--sub) }}
 </style></head><body><main>
 <h1>MCP Verdict {"recheck" if recheck else "report"}</h1>
 <p class="sub">{"After a fix: the same attack inputs that proved each problem were run again on the edited code. Fixed means none of them reach the canary any more." if recheck else "Which MCP security warnings are real? Every warning below was attacked in a sandbox and kept only if it reached a planted canary secret."}</p>
@@ -184,10 +235,11 @@ footer {{ color:var(--sub); font-size:13px; margin-top:24px }}
   <div class="stat warn"><div class="v">{counts[Status.NEEDS_MODEL] + counts[Status.ERROR]}</div><div class="l">need a model or failed to run</div></div>
 </div>
 <div class="bar">{bar}</div>
+{_plain_html(scan)}
 {score_html}
 {model_html}
 <section class="card">
-  <h2>{"Every rechecked problem" if recheck else "Every warning"}</h2>
+  <h2>{"Every rechecked problem" if recheck else "Every warning"} (technical details)</h2>
   <p class="sub">{"Fixed means every attack input that worked before now fails to reach the canary: strong evidence the fix works, not a full security review." if recheck else '"Not reproduced" means every attack input ran without reaching the canary: strong evidence of a false alarm, not a guarantee of safety.'}</p>
   <table><tr><th>Verdict</th><th>Server / tool</th><th>Category</th><th>Why the scanner flagged it</th><th>What Verdict found</th></tr>{''.join(rows)}</table>
 </section>

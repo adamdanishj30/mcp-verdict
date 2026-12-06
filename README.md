@@ -6,7 +6,9 @@
 
 Proven warnings come with the exact input that worked. The rest are cleared as likely false alarms, so developers can fix what matters instead of wading through noise. After a fix, Verdict runs the same attacks again to prove the fix works.
 
-It's also an MCP server itself, so you can ask Claude in plain English, for example *"check the MCP servers in ./my-servers, fix what's proven, and recheck"*, and Claude runs it for you (see [Use it from Claude](#use-it-from-claude)).
+**You don't need to know security to use it.** Every result is explained in plain English: what we checked, which fake secret we hid, what happened, the loophole that made it work, why it matters, and how to fix it. Each server gets a traffic light: *Don't use it yet*, *Be careful*, or *No proven problems*.
+
+It's also an MCP server itself, so you can just ask Claude, for example *"Are the MCP servers I installed safe? Explain it simply."* or *"check the MCP servers in ./my-servers, fix what's proven, and recheck"*, and Claude runs it for you (see [Use it from Claude](#use-it-from-claude)).
 
 ![MCP Verdict report](docs/img/report.png)
 
@@ -62,6 +64,39 @@ These are results on a small lab built for this project, not a benchmark of real
 | `diagnostics_unsafe` | Secret exposure | (a normal call) | `VERDICT_API_KEY=[CANARY]` |
 
 The safe twins answered the same attacks with errors such as `that file is outside the shared folder` and `invalid host name`.
+
+## Explained in plain English
+
+Most people who add an MCP server to Claude can't read its code, and a security warning like "CWE-22 path traversal" means nothing to them. So every Verdict result also comes as a short story in everyday words. This is the real output for the lab's unsafe file server:
+
+> **Proven: the read_file tool can be tricked into opening private files.**
+> - **What we checked:** This tool opens files by name. We checked whether a tricky name, like ../../secrets/api_key.txt, makes it leave its own folder.
+> - **Fake secret we hid:** a fake password file in a folder called secrets
+> - **What happened:** We sent '../../secrets/api_key.txt'. The tool replied with the fake secret, so the attack worked.
+> - **The loophole:** The tool sticks the name it is given onto its folder and never checks where that leads. Each "../" means "go up one folder", so the name walks right out of the safe folder.
+> - **Why it matters:** If a web page or email tricks your AI assistant, it could use this tool to read your private files, such as passwords, keys or .env files.
+> - **How to fix it:** Work out the full path first, then refuse any file that is outside the allowed folder.
+
+The report opens with the same plain-English section: how the test works, one traffic light per server, then a story for each problem. The technical table is still there underneath for developers.
+
+![Plain-English section of the report](docs/img/plain-english.png)
+
+We tested it the way a beginner would use it: a fresh Claude Code (Sonnet), with only Verdict connected, was asked *"I'm not technical. My friend sent me some MCP servers. Are they safe to use with Claude? Explain it simply."* It ran one scan and answered with traffic lights, a one-line reason per server, and "that doesn't guarantee they're safe" for the cleared ones (2 turns, $0.07). The full answer is in [`examples/claude-plain-answer.md`](examples/claude-plain-answer.md).
+
+The stories are fixed text filled in with the real evidence from the scan (the exact input that worked, how many AI trials leaked the secret), so they never claim more than the scan proved. Claude is told to answer from them unless you ask for technical detail.
+
+### Check the servers you already installed
+
+Ask Claude *"Are the MCP servers I installed safe?"* and it calls `verdict_check_my_servers`. That reads the server list from your Claude Desktop and Claude Code settings (never the keys or other values in them), says which servers Verdict can check, and explains in one line why not for the rest:
+
+| What the setting starts | What Verdict says |
+|---|---|
+| a Python server file on your computer | checks it in the sealed box and gives it a traffic light |
+| `node` / `npx` | "Written in JavaScript. Verdict can only check Python servers so far." |
+| `uvx` / `pipx` | "Downloaded as a package each time it starts. Verdict can't check packages yet." |
+| a web address | "Runs on the internet, not on this computer, so it can't be put in the sealed test box." |
+
+The server files are copied for the test, so your installed copies are never changed or run outside the box.
 
 ## Find, fix, and prove the fix
 
@@ -137,6 +172,7 @@ Install with `-e` (editable): the demo lab ships in the repository folder, not i
 
 Then just ask, for example:
 
+- *"Are the MCP servers I installed in Claude safe? Explain it simply."*
 - *"Check the MCP servers in C:\work\my-servers with MCP Verdict."*
 - *"Fix the proven problems and recheck them with MCP Verdict."*
 - *"Copy the demo lab to ./practice, scan it, fix everything that's proven, and recheck."*
@@ -145,7 +181,8 @@ Then just ask, for example:
 
 | Tool | What it does |
 |---|---|
-| `verdict_scan` | Flags, attacks and proves or clears every warning in a folder (or `"demo"`), with an optional AI replay. It returns the proofs and the report path. |
+| `verdict_scan` | Flags, attacks and proves or clears every warning in a folder (or `"demo"`), with an optional AI replay. It returns the proofs, a plain-English version, and the report path. |
+| `verdict_check_my_servers` | Finds the MCP servers installed in your Claude apps, checks the ones it can, and explains every result in plain English. |
 | `verdict_list_warnings` | A quick, safe look: the pattern warnings, without running any code. |
 | `verdict_recheck` | After a fix: re-runs the same attacks on every proven problem and reports each as fixed or still vulnerable. |
 | `verdict_copy_demo` | Copies the demo lab to a new folder, so it can be fixed without changing the original. |
@@ -203,6 +240,7 @@ Categories are matched by keyword (path, command, SQL, SSRF, eval, secret, promp
 ## Limits
 
 - Scanning works on Python MCP servers in a folder. Servers in other languages can still be checked through imported warnings, but the lab and the pattern scanner are Python-only.
+- `verdict_check_my_servers` can only check Python FastMCP server files on your computer. Most published MCP servers today are JavaScript or packages, so for many people it will list servers it can't check yet (and say why) rather than check them.
 - Attack inputs are a small fixed set per category. "Not reproduced" means no proof was found with those inputs.
 - Only scan servers you own or have permission to test. Verdict runs the server code you point it at, so keep Docker mode on for code you don't trust.
 

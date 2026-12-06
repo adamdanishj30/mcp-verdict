@@ -14,7 +14,7 @@ from pathlib import Path
 
 from mcp.server.fastmcp import Context, FastMCP
 
-from . import engine, evaluate, flagger, report, sandbox
+from . import engine, evaluate, explain, flagger, installed, report, sandbox
 from .discover import find_servers, read_tools
 from .models import Category, Flag, Status
 
@@ -37,7 +37,13 @@ mcp = FastMCP(
         "code, then call verdict_recheck, which re-runs the same attacks and reports each one as fixed or still "
         "vulnerable. Never edit the built-in lab itself; copy it first with verdict_copy_demo. Only scan code "
         "the user owns or may test. Report proven problems with the input that worked; call cleared ones "
-        "'not reproduced', never 'safe'."
+        "'not reproduced', never 'safe'. "
+        "Many users are not security experts. Unless the user is clearly a developer asking for technical detail, "
+        "answer from the 'in_plain_english' part of each result: give every server's verdict (Don't use it yet / "
+        "Be careful / No proven problems) and why, then tell each proven problem as a short story: what we "
+        "checked, the fake secret we planted, what happened, the loophole, why it matters and how to fix it. "
+        "Use everyday words; if a technical term is needed, explain it in the same sentence. "
+        "To check the servers the user already has installed in Claude, use verdict_check_my_servers."
     ),
 )
 
@@ -122,6 +128,18 @@ def _summary(scan, score, html_path: Path, json_path: Path) -> dict:
     return out
 
 
+def _plain(scan) -> dict:
+    """The same results in everyday words, for people who know little about security."""
+    labels = {id(r): (report.recheck_label(scan, r) or (None,))[0] for r in scan.results} if scan.previous else {}
+    order = {"proven": 0, "still_open": 0, "not_tested": 1, "error": 1, "not_proven": 2, "fixed": 2}
+    stories = sorted((explain.explain(r, labels.get(id(r))) for r in scan.results),
+                     key=lambda e: (order.get(e["result"], 3), e["server"], e["tool"]))
+    return {"how_we_tested": explain.HOW_IT_WORKS,
+            "servers": explain.server_verdicts(scan.results, [] if scan.previous else [t.server for t in scan.tools],
+        recheck=bool(scan.previous)),
+            "findings": stories}
+
+
 def _provider(model: str):
     if model.startswith("claude-code"):
         from .providers.claude_code import ClaudeCodeProvider
@@ -186,6 +204,7 @@ async def verdict_scan(
     _LAST.update(scan=scan, score=score, html=html_path, json=json_path)
     _save_state(folder, use_docker, list(models or []), scan)
     out = _summary(scan, score, html_path, json_path)
+    out["in_plain_english"] = _plain(scan)
     if out["proven_real"]:
         out["next_step"] = ("To fix: edit the server code, then call verdict_recheck to run the same attacks "
                             "again and confirm each fix. Use verdict_copy_demo first if this is the demo lab.")
@@ -248,9 +267,79 @@ async def verdict_recheck(server: str | None = None, models: list[str] | None = 
         **groups,
         "seconds": scan.seconds,
         "report_html": str(html_path),
+        "in_plain_english": _plain(scan),
         "note": "Fixed means the same attack inputs that proved the problem no longer reach the canary. "
                 "It is strong evidence the fix works, not a full security review.",
     }
+
+
+@mcp.tool()
+async def verdict_check_my_servers(
+    scan: bool = True,
+    models: list[str] | None = None,
+    trials: int = 3,
+    settings_files: list[str] | None = None,
+    project_folder: str | None = None,
+    run_without_docker: bool = False,
+    ctx: Context | None = None,
+) -> dict:
+    """Check the MCP servers already installed in this computer's Claude apps, explained in plain words.
+
+    Reads the server list from Claude Desktop and Claude Code settings (never the keys or settings
+    values inside them), says which servers Verdict can check and why not for the rest, then checks
+    the ones it can in the sealed Docker box. Good for "are the MCP servers I installed safe?".
+
+    Args:
+        scan: false = only list what's installed and what can be checked, without running anything.
+        models: optional AIs for testing hidden instructions, e.g. ["claude-code:haiku"] (no API key needed).
+        trials: tries per AI for hidden-instruction tests (default 3).
+        settings_files: optional settings files to read instead of the usual Claude ones.
+        project_folder: also read this project's .mcp.json.
+        run_without_docker: run servers as plain local processes. Only for code the user trusts.
+    """
+    files = None
+    if settings_files:
+        files = [(Path(f).name, Path(os.path.expanduser(f))) for f in settings_files]
+    items = installed.find_installed(files, Path(project_folder) if project_folder else None)
+    out: dict = {
+        "settings_read": [str(p) for _, p in (files or installed.default_config_files(
+            Path(project_folder) if project_folder else None)) if Path(p).exists()],
+        "installed": [i.to_dict() for i in items],
+        "can_check": sum(i.checkable for i in items),
+        "cannot_check": sum(not i.checkable for i in items),
+    }
+    if not items:
+        out["note"] = "No MCP servers were found in the Claude settings on this computer."
+        return out
+    checkable = [i for i in items if i.checkable]
+    if not scan or not checkable:
+        out["note"] = ("Nothing was run." if not scan else
+                       "None of the installed servers can be checked yet; the 'about' field says why for each.")
+        return out
+    use_docker = not run_without_docker
+    _need_docker(use_docker)
+    folder = OUT_ROOT / datetime.now().strftime("installed-%Y%m%d-%H%M%S") / "servers"
+    names = installed.stage(checkable, folder)
+    providers = [_provider(m) for m in (models or [])]
+    if ctx:
+        await ctx.info(f"Checking {len(names)} installed server(s) in the sealed box")
+    scan_result = await engine.run(folder, use_docker, providers, max(1, trials), None, _log)
+    json_path, html_path = report.write(scan_result, None, folder.parent / "report")
+    _LAST.update(scan=scan_result, score=None, html=html_path, json=json_path)
+    _save_state(folder, use_docker, list(models or []), scan_result)
+    plain = _plain(scan_result)
+    for v in plain["servers"]:
+        v["server"] = names.get(v["server"], v["server"])
+    for e in plain["findings"]:
+        e["server"] = names.get(e["server"], e["server"])
+    out.update(in_plain_english=plain, report_html=str(html_path),
+               note="The server files were copied for the test; your installed copies were not changed or run "
+                    "outside the sealed box. 'No proven problems' means our attacks found nothing, not a "
+                    "guarantee.")
+    if any(v["light"] == "red" for v in plain["servers"]):
+        out["next_step"] = ("Tell the user which servers to stop using until fixed. If they own the code, fix it, "
+                            f"copy the fixed files into {folder}, and call verdict_recheck.")
+    return out
 
 
 @mcp.tool()
@@ -302,7 +391,9 @@ def verdict_finding(server: str, tool: str) -> dict:
     if not matches:
         known = sorted({f"{r.flag.server}/{r.flag.tool}" for r in scan.results})
         raise ValueError(f"No result for {server}/{tool}. Known: {', '.join(known)}")
-    return {"results": [r.to_dict() for r in matches], "report_html": str(_LAST["html"])}
+    return {"results": [r.to_dict() for r in matches],
+            "in_plain_english": [explain.explain(r) for r in matches],
+            "report_html": str(_LAST["html"])}
 
 
 @mcp.tool()

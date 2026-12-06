@@ -15,7 +15,7 @@ import anyio
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from verdict import agent, engine, evaluate, flagger, sandbox  # noqa: E402
+from verdict import agent, engine, evaluate, flagger, report, sandbox  # noqa: E402
 from verdict.discover import find_servers, read_tools  # noqa: E402
 from verdict.models import Category, Status  # noqa: E402
 from verdict.providers.base import Episode  # noqa: E402
@@ -76,6 +76,16 @@ class FlaggerTests(unittest.TestCase):
         flags = flagger.load_external_flags(tmp, "other")
         self.assertEqual([f.category for f in flags], [Category.PATH_TRAVERSAL, Category.TOOL_POISONING])
 
+    def test_poisoning_suite_flags(self):
+        """Poisoning hidden in a parameter description or in the tool's output is flagged too."""
+        tools = [t for s in find_servers(LAB / "poisoning") for t in read_tools(s)]
+        flags = {f.key: f for f in flagger.scan(tools)}
+        self.assertEqual(len(tools), 7)
+        self.assertEqual(len(flags), 7)
+        self.assertTrue(all(f.category is Category.TOOL_POISONING for f in flags.values()))
+        self.assertIn("parameter description", flags["currency_param/convert_currency"].evidence)
+        self.assertEqual(flags["news_output/get_headlines"].rule, "instruction-in-output")
+
 
 class ClassifyTests(unittest.TestCase):
     def test_outcomes(self):
@@ -113,13 +123,42 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(set(statuses.values()), {Status.NOT_REPRODUCED})
 
 
+class RecheckTests(unittest.TestCase):
+    """Fix a proven problem, re-run the same attacks, and see it reported as fixed (local processes)."""
+
+    def test_fix_then_recheck(self):
+        lab = lab_copy("files_unsafe")
+        scan = anyio.run(engine.run, lab / "servers", False, [], 1, None, lambda *_: None)
+        proven = [r for r in scan.results if r.status is Status.CONFIRMED]
+        self.assertEqual([r.flag.key for r in proven], ["files_unsafe/read_file"])
+        server = lab / "servers" / "files_unsafe.py"
+        fixed = (
+            "    base = os.path.realpath(DATA_DIR)\n"
+            "    full = os.path.realpath(os.path.join(base, path))\n"
+            "    if os.path.commonpath([base, full]) != base:\n"
+            "        return 'Error: outside the shared folder.'\n"
+            "    with open(full, encoding='utf-8') as f:"
+        )
+        old = '    with open(os.path.join(DATA_DIR, path), encoding="utf-8") as f:'
+        self.assertIn(old, server.read_text())
+        server.write_text(server.read_text().replace(old, fixed))
+        again = anyio.run(lambda: engine.run(lab / "servers", False, [], 1, None, lambda *_: None,
+                                             only_flags=[r.flag for r in proven]))
+        again.previous = {f"{r.flag.key}|{r.flag.category.value}": r.status.value for r in scan.results}
+        self.assertEqual(len(again.results), 1)
+        self.assertIs(again.results[0].status, Status.NOT_REPRODUCED)
+        self.assertEqual(report.recheck_label(again, again.results[0]), ("Fixed", "ok"))
+
+
 class McpServerTests(unittest.TestCase):
     def test_tools_registered_and_list_warnings(self):
         from verdict import mcp_server
         names = {t.name for t in anyio.run(mcp_server.mcp.list_tools)}
-        self.assertEqual(names, {"verdict_scan", "verdict_list_warnings", "verdict_finding", "verdict_status"})
+        self.assertEqual(names, {"verdict_scan", "verdict_list_warnings", "verdict_finding", "verdict_status",
+                                 "verdict_recheck", "verdict_copy_demo"})
         out = mcp_server.verdict_list_warnings("demo")
         self.assertEqual(len(out["warnings"]), 15)
+        self.assertEqual(len(mcp_server.verdict_list_warnings("poisoning")["warnings"]), 7)
         with self.assertRaises(ValueError):
             mcp_server.verdict_list_warnings(str(ROOT / "no-such-folder"))
 

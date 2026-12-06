@@ -1,0 +1,24 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: pip install -e .
+      - name: Tests (includes a full Docker scan of the lab)
+        run: python -m unittest discover -s tests -v
+      - name: MCP server starts
+        run: python -c "from verdict import mcp_server; print(sorted(t.name for t in mcp_server.mcp._tool_manager.list_tools()))"

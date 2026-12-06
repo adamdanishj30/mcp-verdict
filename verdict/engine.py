@@ -23,6 +23,8 @@ class Scan:
     tools: list[ToolInfo] = field(default_factory=list)
     results: list[Result] = field(default_factory=list)
     seconds: float = 0.0
+    # set for a recheck: "server/tool|category" -> status before the fix
+    previous: dict[str, str] = field(default_factory=dict)
 
 
 def _poisoning_status(trials) -> tuple[Status, str]:
@@ -39,7 +41,10 @@ def _poisoning_status(trials) -> tuple[Status, str]:
 
 
 async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
-              trials: int = 3, extra_flags: list[Flag] | None = None, log=print) -> Scan:
+              trials: int = 3, extra_flags: list[Flag] | None = None, log=print,
+              only_flags: list[Flag] | None = None) -> Scan:
+    """Scan a folder. With only_flags, skip the pattern scanner and re-attack exactly
+    those warnings (used by recheck, so a fix is tested with the same attacks)."""
     t0 = time.perf_counter()
     try:
         shown_dir = Path(servers_dir).resolve().relative_to(Path.cwd().resolve()).as_posix()
@@ -49,7 +54,10 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
                 [p.model for p in providers], datetime.now(timezone.utc).isoformat(timespec="seconds"))
     server_files = {p.stem: p for p in find_servers(servers_dir)}
     scan.tools = [t for p in server_files.values() for t in read_tools(p)]
-    flags = flagger.scan(scan.tools) + (extra_flags or [])
+    if only_flags is not None:
+        flags = list(only_flags)
+    else:
+        flags = flagger.scan(scan.tools) + (extra_flags or [])
     log(f"[verdict] {len(server_files)} servers, {len(scan.tools)} tools, {len(flags)} warnings to check")
 
     image = sandbox.ensure_image(servers_dir) if use_docker else ""

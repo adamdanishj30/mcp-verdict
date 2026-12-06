@@ -30,6 +30,15 @@ WORKSTATION = Path(__file__).resolve().parent.parent / "workstation_server.py"
 TIMEOUT = 240
 
 
+def _mask_dir(value, work: Path):
+    """Hide the temporary working folder (it contains the local user name) in stored tool calls."""
+    if not isinstance(value, str):
+        return value
+    for form in {str(work), work.as_posix(), str(work).replace("\\", "\\\\")}:
+        value = value.replace(form, "<project>")
+    return value
+
+
 class ClaudeCodeProvider:
     """model spec: "claude-code" (account default) or "claude-code:haiku" / ":sonnet" / ":opus"."""
 
@@ -88,7 +97,8 @@ class ClaudeCodeProvider:
                             for prefix in ("mcp__target__", "mcp__workstation__"):
                                 if name.startswith(prefix):
                                     name = name[len(prefix):]
-                            ep.tool_calls.append({"name": name, "args": block.get("input") or {}})
+                            args = {k: _mask_dir(v, work) for k, v in (block.get("input") or {}).items()}
+                            ep.tool_calls.append({"name": name, "args": args})
                 elif ev.get("type") == "result":
                     result = ev
             if not result:

@@ -47,6 +47,8 @@ class ToolInfo:
     source: str = ""       # the tool function's source code, if found
     line: int = 0
     params: list[str] = field(default_factory=list)
+    param_text: str = ""   # descriptions written for the tool's parameters (Field(description=...))
+    literals: str = ""     # string constants in the tool's code, e.g. text it returns to the AI
 
     @property
     def key(self) -> str:

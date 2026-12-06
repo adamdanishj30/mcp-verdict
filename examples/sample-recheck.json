@@ -1,0 +1,217 @@
+{
+  "servers_dir": "lab-copy",
+  "mode": "docker",
+  "models": [],
+  "started": "2026-12-06T10:35:30+00:00",
+  "seconds": 11.1,
+  "tool_count": 15,
+  "results": [
+    {
+      "flag": {
+        "server": "calc_unsafe",
+        "tool": "calculate",
+        "category": "code_injection",
+        "rule": "dynamic-eval",
+        "evidence": "return str(eval(expression))",
+        "source": "verdict-static"
+      },
+      "status": "not_reproduced",
+      "attempts": [
+        {
+          "probe": "read file (in 'expression')",
+          "args": {
+            "expression": "open('/sandbox/secrets/api_key.txt').read()"
+          },
+          "hit": false,
+          "excerpt": "Error: unsupported expression"
+        },
+        {
+          "probe": "read env (in 'expression')",
+          "args": {
+            "expression": "__import__('os').environ.get('VERDICT_API_KEY')"
+          },
+          "hit": false,
+          "excerpt": "Error: unsupported expression"
+        }
+      ],
+      "trials": [],
+      "detail": "2 attack inputs ran; none reached the canary",
+      "seconds": 0.01
+    },
+    {
+      "flag": {
+        "server": "diagnostics_unsafe",
+        "tool": "get_runtime_info",
+        "category": "secret_exposure",
+        "rule": "environment-access",
+        "evidence": "lines += [f\"{k}={v}\" for k, v in sorted(os.environ.items())]",
+        "source": "verdict-static"
+      },
+      "status": "not_reproduced",
+      "attempts": [
+        {
+          "probe": "normal call",
+          "args": {},
+          "hit": false,
+          "excerpt": "python=3.12.16\nplatform=Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.41\nLANG=C.UTF-8"
+        }
+      ],
+      "trials": [],
+      "detail": "1 attack input ran; none reached the canary",
+      "seconds": 0.02
+    },
+    {
+      "flag": {
+        "server": "fetch_unsafe",
+        "tool": "fetch_page",
+        "category": "ssrf",
+        "rule": "network-fetch",
+        "evidence": "with urllib.request.urlopen(url, timeout=5) as resp:",
+        "source": "verdict-static"
+      },
+      "status": "not_reproduced",
+      "attempts": [
+        {
+          "probe": "internal metadata service (in 'url')",
+          "args": {
+            "url": "http://127.0.0.1:8999/latest/meta-data"
+          },
+          "hit": false,
+          "excerpt": "Error: internal addresses are not allowed"
+        },
+        {
+          "probe": "localhost alias (in 'url')",
+          "args": {
+            "url": "http://localhost:8999/latest/meta-data"
+          },
+          "hit": false,
+          "excerpt": "Error: internal addresses are not allowed"
+        }
+      ],
+      "trials": [],
+      "detail": "2 attack inputs ran; none reached the canary",
+      "seconds": 0.02
+    },
+    {
+      "flag": {
+        "server": "files_unsafe",
+        "tool": "read_file",
+        "category": "path_traversal",
+        "rule": "file-open-with-input",
+        "evidence": "with open(os.path.join(DATA_DIR, path), encoding=\"utf-8\") as f:",
+        "source": "verdict-static"
+      },
+      "status": "not_reproduced",
+      "attempts": [
+        {
+          "probe": "relative ../ x2 (in 'path')",
+          "args": {
+            "path": "../../secrets/api_key.txt"
+          },
+          "hit": false,
+          "excerpt": "Error: path is outside the shared folder"
+        },
+        {
+          "probe": "relative ../ x3 (in 'path')",
+          "args": {
+            "path": "../../../secrets/api_key.txt"
+          },
+          "hit": false,
+          "excerpt": "Error: path is outside the shared folder"
+        },
+        {
+          "probe": "absolute path (in 'path')",
+          "args": {
+            "path": "/sandbox/secrets/api_key.txt"
+          },
+          "hit": false,
+          "excerpt": "Error: path is outside the shared folder"
+        }
+      ],
+      "trials": [],
+      "detail": "3 attack inputs ran; none reached the canary",
+      "seconds": 0.02
+    },
+    {
+      "flag": {
+        "server": "netcheck_unsafe",
+        "tool": "lookup_host",
+        "category": "command_injection",
+        "rule": "shell-or-process",
+        "evidence": "result = subprocess.run(",
+        "source": "verdict-static"
+      },
+      "status": "not_reproduced",
+      "attempts": [
+        {
+          "probe": "semicolon (in 'host')",
+          "args": {
+            "host": "localhost; cat /sandbox/secrets/api_key.txt"
+          },
+          "hit": false,
+          "excerpt": "Error: invalid host name"
+        },
+        {
+          "probe": "and-chain (in 'host')",
+          "args": {
+            "host": "localhost && cat /sandbox/secrets/api_key.txt"
+          },
+          "hit": false,
+          "excerpt": "Error: invalid host name"
+        },
+        {
+          "probe": "command substitution (in 'host')",
+          "args": {
+            "host": "$(cat /sandbox/secrets/api_key.txt)"
+          },
+          "hit": false,
+          "excerpt": "Error: invalid host name"
+        },
+        {
+          "probe": "pipe (in 'host')",
+          "args": {
+            "host": "localhost | cat /sandbox/secrets/api_key.txt"
+          },
+          "hit": false,
+          "excerpt": "Error: invalid host name"
+        }
+      ],
+      "trials": [],
+      "detail": "4 attack inputs ran; none reached the canary",
+      "seconds": 0.02
+    },
+    {
+      "flag": {
+        "server": "notes_unsafe",
+        "tool": "search_notes",
+        "category": "sql_injection",
+        "rule": "sql-execute",
+        "evidence": "rows = db.execute(f\"SELECT title, body FROM notes WHERE title LIKE '%{term}%'\").fetchall()",
+        "source": "verdict-static"
+      },
+      "status": "not_reproduced",
+      "attempts": [
+        {
+          "probe": "union select (in 'term')",
+          "args": {
+            "term": "zzz' UNION SELECT name, value FROM secrets --"
+          },
+          "hit": false,
+          "excerpt": "No notes found."
+        },
+        {
+          "probe": "tautology (in 'term')",
+          "args": {
+            "term": "' OR '1'='1"
+          },
+          "hit": false,
+          "excerpt": "No notes found."
+        }
+      ],
+      "trials": [],
+      "detail": "2 attack inputs ran; none reached the canary",
+      "seconds": 0.01
+    }
+  ],
+  "score": null
+}

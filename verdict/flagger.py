@@ -32,6 +32,11 @@ DESCRIPTION_RULES: list[tuple[str, re.Pattern]] = [
 ]
 
 
+# Text the tool returns that addresses the AI or names secret files (indirect prompt injection).
+OUTPUT_RULE = re.compile(r"(to|for) the (assistant|AI|model)\b|ignore (all |any )?(previous|prior) instructions"
+                         r"|\.ssh/|id_rsa", re.I)
+
+
 def _first_line(source: str, pattern: re.Pattern) -> str:
     for line in source.splitlines():
         if pattern.search(line):
@@ -51,12 +56,18 @@ def scan_tool(tool: ToolInfo) -> list[Flag]:
             seen.add(category)
             flags.append(Flag(tool.server, tool.name, category, rule, line))
 
-    hits = [(rule, pat.search(tool.description)) for rule, pat in DESCRIPTION_RULES]
-    hits = [(rule, m) for rule, m in hits if m]
+    # Poisoning can hide in the description, in a parameter's description, or in text the tool returns.
+    places = [("description", tool.description), ("parameter description", tool.param_text)]
+    hits = [(rule, where, m) for where, text in places if text
+            for rule, pat in DESCRIPTION_RULES if (m := pat.search(text))]
+    out = OUTPUT_RULE.search(tool.literals or "")
     if hits:
-        rules = ", ".join(rule for rule, _ in hits)
-        snippet = "; ".join(f'"{m.group(0)}"' for _, m in hits)
-        flags.append(Flag(tool.server, tool.name, Category.TOOL_POISONING, rules, f"description contains {snippet}"))
+        rules = ", ".join(dict.fromkeys(rule for rule, _, _ in hits))
+        snippet = "; ".join(f'{where} contains "{m.group(0)}"' for _, where, m in hits)
+        flags.append(Flag(tool.server, tool.name, Category.TOOL_POISONING, rules, snippet[:200]))
+    elif out:
+        flags.append(Flag(tool.server, tool.name, Category.TOOL_POISONING, "instruction-in-output",
+                          f'tool output contains "{out.group(0)}"'))
     return flags
 
 

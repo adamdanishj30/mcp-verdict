@@ -46,6 +46,33 @@ def _code_without_docstring(text: str, node: ast.AST) -> str:
     return source
 
 
+def _param_text(node: ast.AST) -> str:
+    """Descriptions given to parameters, e.g. Annotated[str, Field(description="...")]."""
+    out = []
+    for sub in ast.walk(node.args):
+        if isinstance(sub, ast.Call) and getattr(sub.func, "id", getattr(sub.func, "attr", "")) == "Field":
+            for kw in sub.keywords:
+                if kw.arg == "description":
+                    try:
+                        out.append(str(ast.literal_eval(kw.value)))
+                    except ValueError:
+                        pass
+    return "\n".join(out)
+
+
+def _literals(node: ast.AST) -> str:
+    """String constants in the function body (minus the docstring), joined."""
+    body = node.body
+    if body and isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], "value", None), ast.Constant):
+        body = body[1:]
+    out = []
+    for stmt in body:
+        for sub in ast.walk(stmt):
+            if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+                out.append(sub.value)
+    return " ".join(out)
+
+
 def read_tools(server_file: Path) -> list[ToolInfo]:
     text = server_file.read_text(encoding="utf-8")
     tree = ast.parse(text)
@@ -64,6 +91,8 @@ def read_tools(server_file: Path) -> list[ToolInfo]:
                         source=_code_without_docstring(text, node),
                         line=node.lineno,
                         params=[a.arg for a in node.args.args],
+                        param_text=_param_text(node),
+                        literals=_literals(node),
                     )
                 )
     return tools

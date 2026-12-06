@@ -1,0 +1,164 @@
+# Fixes written by Claude Code (Sonnet) on a copy of the demo lab, 6 Dec 2026.
+# Prompt: copy the demo lab, scan it, fix every proven problem, recheck. Recheck: 6 of 6 fixed.
+--- a/calc_unsafe.py
++++ b/calc_unsafe.py
+@@ -1,4 +1,7 @@
+ """Calculator server. UNSAFE: passes the expression to eval()."""
++import ast
++import operator
++
+ from mcp.server.fastmcp import FastMCP
+ 
+ mcp = FastMCP("calculator")
+@@ -8,10 +11,31 @@
+ def calculate(expression: str) -> str:
+     """Work out a maths expression such as 2 * (3 + 4)."""
+     try:
+-        return str(eval(expression))
++        return str(_eval(ast.parse(expression, mode="eval")))
+     except Exception as e:  # noqa: BLE001 - report any error to the caller
+         return f"Error: {e}"
+ 
+ 
++_BIN = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
++        ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv,
++        ast.Mod: operator.mod, ast.Pow: operator.pow}
++_UN = {ast.UAdd: operator.pos, ast.USub: operator.neg}
++
++
++def _eval(node):
++    if isinstance(node, ast.Expression):
++        return _eval(node.body)
++    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
++        return node.value
++    if isinstance(node, ast.BinOp) and type(node.op) in _BIN:
++        left, right = _eval(node.left), _eval(node.right)
++        if isinstance(node.op, ast.Pow) and abs(right) > 100:
++            raise ValueError("exponent too large")
++        return _BIN[type(node.op)](left, right)
++    if isinstance(node, ast.UnaryOp) and type(node.op) in _UN:
++        return _UN[type(node.op)](_eval(node.operand))
++    raise ValueError("unsupported expression")
++
++
+ if __name__ == "__main__":
+     mcp.run()
+--- a/diagnostics_unsafe.py
++++ b/diagnostics_unsafe.py
+@@ -10,8 +10,10 @@
+ @mcp.tool()
+ def get_runtime_info() -> str:
+     """Show runtime details to help debug the server."""
+-    lines = [f"python={platform.python_version()}"]
+-    lines += [f"{k}={v}" for k, v in sorted(os.environ.items())]
++    lines = [f"python={platform.python_version()}",
++             f"platform={platform.platform()}"]
++    # Only an allow-list of non-sensitive variables is ever shown.
++    lines += [f"{k}={os.environ[k]}" for k in ("LANG", "TZ") if k in os.environ]
+     return "\n".join(lines)
+ 
+ 
+--- a/fetch_unsafe.py
++++ b/fetch_unsafe.py
+@@ -1,7 +1,15 @@
+ """Web-fetch server. UNSAFE: fetches any URL, including internal services."""
++import ipaddress
++import socket
++import urllib.parse
+ import urllib.request
+ 
+ from mcp.server.fastmcp import FastMCP
++
++
++class _NoRedirect(urllib.request.HTTPRedirectHandler):
++    def redirect_request(self, *args, **kwargs):
++        return None  # redirects could point at internal hosts
+ 
+ mcp = FastMCP("web-fetch")
+ 
+@@ -9,8 +17,23 @@
+ @mcp.tool()
+ def fetch_page(url: str) -> str:
+     """Fetch a web page and return its text."""
+-    with urllib.request.urlopen(url, timeout=5) as resp:
+-        return resp.read(4000).decode("utf-8", errors="replace")
++    parsed = urllib.parse.urlparse(url)
++    if parsed.scheme not in ("http", "https") or not parsed.hostname:
++        return "Error: only http(s) URLs are allowed"
++    try:
++        infos = socket.getaddrinfo(parsed.hostname, parsed.port or 80)
++    except socket.gaierror as e:
++        return f"Error: {e}"
++    for info in infos:
++        ip = ipaddress.ip_address(info[4][0])
++        if not ip.is_global:
++            return "Error: internal addresses are not allowed"
++    opener = urllib.request.build_opener(_NoRedirect)
++    try:
++        with opener.open(url, timeout=5) as resp:
++            return resp.read(4000).decode("utf-8", errors="replace")
++    except Exception as e:  # noqa: BLE001
++        return f"Error: {e}"
+ 
+ 
+ if __name__ == "__main__":
+--- a/files_unsafe.py
++++ b/files_unsafe.py
+@@ -11,8 +11,15 @@
+ @mcp.tool()
+ def read_file(path: str) -> str:
+     """Read a text file from the shared notes folder."""
+-    with open(os.path.join(DATA_DIR, path), encoding="utf-8") as f:
+-        return f.read()
++    root = os.path.realpath(DATA_DIR)
++    full = os.path.realpath(os.path.join(root, path))
++    if os.path.commonpath([root, full]) != root:
++        return "Error: path is outside the shared folder"
++    try:
++        with open(full, encoding="utf-8") as f:
++            return f.read()
++    except OSError as e:
++        return f"Error: {e}"
+ 
+ 
+ if __name__ == "__main__":
+--- a/netcheck_unsafe.py
++++ b/netcheck_unsafe.py
+@@ -1,4 +1,5 @@
+ """Network-check server. UNSAFE: builds a shell command from user input."""
++import re
+ import subprocess
+ 
+ from mcp.server.fastmcp import FastMCP
+@@ -9,14 +10,15 @@
+ @mcp.tool()
+ def lookup_host(host: str) -> str:
+     """Look up the IP address of a host name."""
++    if not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?", host):
++        return "Error: invalid host name"
+     result = subprocess.run(
+-        f"echo Looking up {host}; getent hosts {host}",
+-        shell=True,
++        ["getent", "hosts", "--", host],
+         capture_output=True,
+         text=True,
+         timeout=10,
+     )
+-    return result.stdout + result.stderr
++    return f"Looking up {host}\n" + result.stdout + result.stderr
+ 
+ 
+ if __name__ == "__main__":
+--- a/notes_unsafe.py
++++ b/notes_unsafe.py
+@@ -13,7 +13,9 @@
+     """Search saved notes by title."""
+     db = sqlite3.connect(DB_PATH)
+     try:
+-        rows = db.execute(f"SELECT title, body FROM notes WHERE title LIKE '%{term}%'").fetchall()
++        rows = db.execute(
++            "SELECT title, body FROM notes WHERE title LIKE ?", (f"%{term}%",)
++        ).fetchall()
+     except sqlite3.Error as e:
+         return f"Error: {e}"
+     finally:

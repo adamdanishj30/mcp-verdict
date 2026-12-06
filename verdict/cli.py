@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  {counts[Status.NOT_REPRODUCED]:>3} not reproduced (likely false alarms)")
     print(f"  {counts[Status.NEEDS_MODEL]:>3} need a model (--model)")
     print(f"  {counts[Status.ERROR]:>3} errors")
-    if score:
+    if score and score.code_true:
         print(f"  scanner precision {score.scanner_precision:.0%} -> Verdict precision "
               f"{score.verdict_precision:.0%}, recall {score.verdict_recall:.0%}")
     for r in (r for r in scan.results if r.trials):

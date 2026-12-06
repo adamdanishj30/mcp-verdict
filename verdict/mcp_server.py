@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -15,12 +16,14 @@ from mcp.server.fastmcp import Context, FastMCP
 
 from . import engine, evaluate, flagger, report, sandbox
 from .discover import find_servers, read_tools
-from .models import Status
+from .models import Category, Flag, Status
 
 PROJECT = Path(__file__).resolve().parent.parent
 DEMO_SERVERS = PROJECT / "lab" / "servers"
 DEMO_LABELS = PROJECT / "lab" / "ground_truth.json"
+POISON_SERVERS = PROJECT / "lab" / "poisoning"
 OUT_ROOT = PROJECT / "out"
+STATE_FILE = OUT_ROOT / "last_scan.json"
 _LAST: dict = {}
 
 mcp = FastMCP(
@@ -30,9 +33,11 @@ mcp = FastMCP(
         "It runs each server in a locked-down Docker container, attacks every warning, and marks it proven "
         "only if the attack reaches a planted fake secret (a canary). Use verdict_scan for a full check, "
         "verdict_list_warnings for a quick look without running anything, and verdict_finding for the evidence "
-        "behind one result. Say 'demo' as the folder to use the built-in lab. Only scan code the user owns or "
-        "may test. Report proven problems with the input that worked; call cleared ones 'not reproduced', "
-        "never 'safe'."
+        "behind one result. Say 'demo' as the folder to use the built-in lab. To fix problems: edit the server "
+        "code, then call verdict_recheck, which re-runs the same attacks and reports each one as fixed or still "
+        "vulnerable. Never edit the built-in lab itself; copy it first with verdict_copy_demo. Only scan code "
+        "the user owns or may test. Report proven problems with the input that worked; call cleared ones "
+        "'not reproduced', never 'safe'."
     ),
 )
 
@@ -41,10 +46,35 @@ def _log(msg: str) -> None:
     print(msg, file=sys.stderr)
 
 
+def _need_docker(use_docker: bool) -> None:
+    if use_docker and not sandbox.docker_available():
+        raise RuntimeError("Docker is not running. Start Docker Desktop, or (for trusted code only) "
+                           "set run_without_docker=true.")
+
+
+def _save_state(folder: Path, use_docker: bool, models: list[str], scan) -> None:
+    """Remember the last scan (also on disk), so verdict_recheck works in a later session."""
+    state = {"folder": str(folder), "use_docker": use_docker, "models": models,
+             "results": [{"flag": {**r.to_dict()["flag"]}, "status": r.status.value} for r in scan.results]}
+    _LAST["state"] = state
+    OUT_ROOT.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps(state, indent=1), encoding="utf-8")
+
+
+def _load_state() -> dict:
+    if _LAST.get("state"):
+        return _LAST["state"]
+    if STATE_FILE.exists():
+        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    raise ValueError("No scan to recheck yet. Run verdict_scan first.")
+
+
 def _resolve(folder: str) -> tuple[Path, Path | None]:
     """Map 'demo'/'lab' to the bundled lab; otherwise resolve a user folder."""
     if folder.strip().lower() in ("demo", "lab", "lab/servers", "built-in", "builtin"):
         return DEMO_SERVERS, DEMO_LABELS
+    if folder.strip().lower() in ("poisoning", "poisoning-suite", "lab/poisoning"):
+        return POISON_SERVERS, POISON_SERVERS / "ground_truth.json"
     p = Path(os.path.expanduser(folder)).resolve()
     if not p.is_dir():
         raise ValueError(f"folder not found: {p}")
@@ -136,9 +166,7 @@ async def verdict_scan(
     """
     folder, demo_labels = _resolve(servers_folder)
     use_docker = not run_without_docker
-    if use_docker and not sandbox.docker_available():
-        raise RuntimeError("Docker is not running. Start Docker Desktop, or (for trusted code only) "
-                           "set run_without_docker=true.")
+    _need_docker(use_docker)
     providers = [_provider(m) for m in (models or [])]
     extra = flagger.load_external_flags(Path(import_warnings_file), "imported") if import_warnings_file else []
 
@@ -156,7 +184,89 @@ async def verdict_scan(
     out_dir = OUT_ROOT / datetime.now().strftime("scan-%Y%m%d-%H%M%S")
     json_path, html_path = report.write(scan, score, out_dir)
     _LAST.update(scan=scan, score=score, html=html_path, json=json_path)
-    return _summary(scan, score, html_path, json_path)
+    _save_state(folder, use_docker, list(models or []), scan)
+    out = _summary(scan, score, html_path, json_path)
+    if out["proven_real"]:
+        out["next_step"] = ("To fix: edit the server code, then call verdict_recheck to run the same attacks "
+                            "again and confirm each fix. Use verdict_copy_demo first if this is the demo lab.")
+    return out
+
+
+@mcp.tool()
+async def verdict_recheck(server: str | None = None, models: list[str] | None = None,
+                          trials: int = 3, ctx: Context | None = None) -> dict:
+    """Confirm fixes: re-run the exact attacks that proved problems in the last verdict_scan.
+
+    Use after editing the server code. Every warning that was proven real is attacked again,
+    with the same inputs, against the code as it is now. "fixed" means no attack input
+    reaches the canary any more; "still_vulnerable" lists the input that still works.
+
+    Args:
+        server: only recheck this server (file name without .py); default: every proven problem.
+        models: agents for tool-poisoning rechecks; default: the models of the last scan.
+        trials: replay trials per model for tool-poisoning rechecks (default 3).
+    """
+    state = _load_state()
+    folder = Path(state["folder"])
+    proven = [r for r in state["results"] if r["status"] == Status.CONFIRMED.value
+              and (server is None or r["flag"]["server"] == server)]
+    if not proven:
+        raise ValueError(f"The last scan of {folder} has no proven problems"
+                         + (f" in server '{server}'" if server else "") + " to recheck.")
+    flags = [Flag(**{**r["flag"], "category": Category(r["flag"]["category"])}) for r in proven]
+    use_docker = state["use_docker"]
+    _need_docker(use_docker)
+    chosen = state["models"] if models is None else models
+    needs = any(f.category.needs_model for f in flags)
+    providers = [_provider(m) for m in chosen] if needs else []
+    if ctx:
+        await ctx.info(f"Rechecking {len(flags)} proven problem(s) in {folder}")
+    scan = await engine.run(folder, use_docker, providers, max(1, trials), None, _log, only_flags=flags)
+    scan.previous = {f"{r['flag']['server']}/{r['flag']['tool']}|{r['flag']['category']}": r["status"]
+                     for r in state["results"]}
+    out_dir = OUT_ROOT / datetime.now().strftime("recheck-%Y%m%d-%H%M%S")
+    json_path, html_path = report.write(scan, None, out_dir)
+    _LAST.update(scan=scan, score=None, html=html_path, json=json_path)
+
+    def row(r) -> dict:
+        d = {"server": r.flag.server, "tool": r.flag.tool, "category": r.flag.category.label, "verdict": r.detail}
+        hit = next((a for a in r.attempts if a.hit), None)
+        if hit:
+            d["input_that_still_works"] = hit.args
+            d["tool_output"] = hit.excerpt[:300]
+        return d
+
+    groups: dict[str, list] = {"fixed": [], "still_vulnerable": [], "tool_removed": [], "other": []}
+    for r in scan.results:
+        label = report.recheck_label(scan, r)
+        key = {"Fixed": "fixed", "Still vulnerable": "still_vulnerable", "Tool removed": "tool_removed"}.get(
+            label[0] if label else "", "other")
+        groups[key].append(row(r))
+    return {
+        "servers_folder": str(folder),
+        "rechecked": len(scan.results),
+        **groups,
+        "seconds": scan.seconds,
+        "report_html": str(html_path),
+        "note": "Fixed means the same attack inputs that proved the problem no longer reach the canary. "
+                "It is strong evidence the fix works, not a full security review.",
+    }
+
+
+@mcp.tool()
+def verdict_copy_demo(destination_folder: str) -> dict:
+    """Copy the built-in demo lab to a new folder, so its servers can be fixed and rechecked
+    without changing the original lab. Then run verdict_scan on the new folder."""
+    dest = Path(os.path.expanduser(destination_folder)).resolve()
+    if dest.exists() and any(dest.iterdir()):
+        raise ValueError(f"{dest} already exists and is not empty; pick a new folder.")
+    dest.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for p in sorted(DEMO_SERVERS.glob("*.py")):
+        shutil.copy(p, dest / p.name)
+        copied.append(p.name)
+    return {"folder": str(dest), "servers": copied,
+            "next_step": f"Run verdict_scan on {dest}, fix the proven problems, then verdict_recheck."}
 
 
 @mcp.tool()

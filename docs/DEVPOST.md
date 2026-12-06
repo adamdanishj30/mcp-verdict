@@ -94,6 +94,6 @@ python, mcp, fastmcp, docker, claude-code, anthropic, deepseek, httpx, anyio, ht
 1. [x] Create the public GitHub repository and push the project: https://github.com/adamdanishj30/mcp-verdict (done 5 Dec 2026).
 2. [ ] Upload `video/renders/MCP_Verdict_demo_v4.mp4` to YouTube as Public or Unlisted, with embedding on. Title: "MCP Verdict: prove which MCP security warnings are real (GenHacks 2026)".
 3. [ ] On Devpost, open GenHacks, choose "Enter a submission", and paste the sections above.
-4. [ ] Add the GitHub and YouTube links, pick the track "AI, Agentic Systems, Cybersecurity, and Dev Tools", and add screenshots from `docs/img/`.
+4. [ ] Add the GitHub and YouTube links, pick the track "AI, Agentic Systems, Cybersecurity, and Dev Tools", upload `docs/img/cover.png` as the project thumbnail (3:2), and add screenshots from `docs/img/`. Leave the team as just you: the rules allow solo entries.
 5. [ ] Submit before **26 Dec 2026, 5:00 PM Eastern Time** (27 Dec, 6:00 AM Malaysia time).
 6. [ ] Optional: add `mcp-verdict` to your own Claude and record a 20-second clip of asking it to scan, fix and recheck, as an extra for the project gallery.

@@ -40,7 +40,7 @@ mcp = FastMCP(
         "'not reproduced', never 'safe'. "
         "Many users are not security experts. Unless the user is clearly a developer asking for technical detail, "
         "answer from the 'in_plain_english' part of each result: give every server's verdict (Don't use it yet / "
-        "Be careful / No proven problems) and why, then tell each proven problem as a short story: what we "
+        "Be careful / Nothing proven) and why; never present 'Nothing proven' as safe, then tell each proven problem as a short story: what we "
         "checked, the fake secret we planted, what happened, the loophole, why it matters and how to fix it. "
         "Use everyday words; if a technical term is needed, explain it in the same sentence. "
         "To check the servers the user already has installed in Claude, use verdict_check_my_servers."
@@ -340,8 +340,8 @@ async def verdict_check_my_servers(
         e["server"] = names.get(e["server"], e["server"])
     out.update(in_plain_english=plain, report_html=str(html_path),
                note="The server files were copied for the test; your installed copies were not changed or run "
-                    "outside the sealed box. 'No proven problems' means our attacks found nothing, not a "
-                    "guarantee.")
+                    "outside the sealed box. 'Nothing proven' means our attacks found nothing, not that the "
+                    "server is safe.")
     if any(v["light"] == "red" for v in plain["servers"]):
         out["next_step"] = ("Tell the user which servers to stop using until fixed. If they own the code, fix it, "
                             f"copy the fixed files into {folder}, and call verdict_recheck.")
@@ -380,7 +380,7 @@ def verdict_list_warnings(servers_folder: str) -> dict:
         "tools": [t.key for t in tools],
         "warnings": [{"server": f.server, "tool": f.tool, "category": f.category.label,
                       "rule": f.rule, "evidence": f.evidence} for f in flags],
-        "note": "These are unproven pattern matches. Many are false alarms until verdict_scan proves them.",
+        "note": "These are unproven pattern matches: some are real and some aren't. verdict_scan tries to prove them.",
     }
 
 

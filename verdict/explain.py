@@ -23,7 +23,9 @@ HOW_IT_WORKS = (
     "fake secrets where an attacker would look: a password file, a private key, a hidden setting, a database "
     "table of passwords, and a fake cloud address that hands out a login key. Every check makes a new random "
     "code for these secrets, like VRD-3F9A1C... Then we tried to break each tool the way an attacker would. "
-    "If the random code came back to us, the attack worked. That is the proof, so there is no guessing."
+    "If the random code came back to us, the attack worked. That is the proof, so there is no guessing. If it "
+    "didn't come back, that only means our attacks didn't work: we test 6 kinds of problem with a few tricks "
+    "each, so a server with nothing proven can still be unsafe."
 )
 
 PLAIN: dict[Category, dict[str, str]] = {
@@ -105,7 +107,8 @@ PLAIN: dict[Category, dict[str, str]] = {
     },
 }
 
-LIGHTS = {"red": "Don't use it yet", "amber": "Be careful", "green": "No proven problems"}
+# "grey", not green: nothing proven is not the same as safe, so it must not look like a go-ahead.
+LIGHTS = {"red": "Don't use it yet", "amber": "Be careful", "grey": "Nothing proven", "green": "Fixed"}
 
 
 def _hit_value(r: Result) -> str:
@@ -140,8 +143,8 @@ def explain(r: Result, recheck_label: str | None = None) -> dict:
 
     out["headline"] = {
         Status.CONFIRMED: f"Proven: {tool[0].lower() + tool[1:]} {p['title']}.",
-        Status.NOT_REPRODUCED: f"Probably a false alarm: the scanner worried {tool[0].lower() + tool[1:]} "
-                               f"{p['title']}, but our attacks couldn't prove it.",
+        Status.NOT_REPRODUCED: f"Not proven: the scanner worried {tool[0].lower() + tool[1:]} "
+                               f"{p['title']}. Our attacks didn't work, but that doesn't make it safe.",
         Status.NEEDS_MODEL: f"Not tested yet: {tool[0].lower() + tool[1:]} may have hidden instructions aimed "
                             "at your AI.",
     }.get(r.status, f"Couldn't check {tool[0].lower() + tool[1:]}.")
@@ -185,8 +188,8 @@ def explain(r: Result, recheck_label: str | None = None) -> dict:
         else:
             n = len(r.attempts)
             out["what_happened"] = (f"We tried {n} tricky input{'s' if n != 1 else ''}. None got the fake secret "
-                                    "back, so the warning was probably a false alarm. (No proof was found; that "
-                                    "is not a guarantee.)")
+                                    "back, so we couldn't prove the problem. That doesn't mean it isn't there: "
+                                    "an attacker may know a trick we didn't try.")
     elif r.status is Status.NEEDS_MODEL:
         out["result"] = "not_tested"
         out["what_happened"] = ("Not tested yet. This kind of problem tricks the AI, not the code, so testing it "
@@ -233,12 +236,14 @@ def server_verdicts(results: list[Result], servers: list[str], recheck: bool = F
             why = (f"{len(untested)} warning{'s' if len(untested) != 1 else ''} could not be tested yet, so we "
                    "can't say either way.")
         elif rs:
-            light = "green"
-            why = (f"The scanner raised {len(rs)} warning{'s' if len(rs) != 1 else ''}, and none could be proven "
-                   "with real attacks. Probably false alarms.")
+            light = "grey"
+            why = (f"The scanner raised {len(rs)} warning{'s' if len(rs) != 1 else ''}, and our attacks couldn't "
+                   "prove any of them. That isn't a safety check: we only test 6 kinds of problem, and real "
+                   "problems can hide from our tricks.")
         else:
-            light = "green"
-            why = "The scanner found nothing worrying in this server's tools."
+            light = "grey"
+            why = ("Neither the scanner nor our attacks found a problem. We only test 6 kinds of problem, so this "
+                   "isn't a guarantee.")
         out.append({"server": server, "light": light, "verdict": LIGHTS[light], "why": why})
-    order = {"red": 0, "amber": 1, "green": 2}
+    order = {"red": 0, "amber": 1, "grey": 2, "green": 3}
     return sorted(out, key=lambda v: (order[v["light"]], v["server"]))

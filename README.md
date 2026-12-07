@@ -4,9 +4,9 @@
 
 **Which MCP security warnings are real?** MCP Verdict takes the warnings a security scanner raises about Model Context Protocol (MCP) servers, attacks each one inside a locked-down sandbox, and keeps a warning only if the attack reaches a planted fake secret (a "canary").
 
-Proven warnings come with the exact input that worked. The rest are cleared as likely false alarms, so developers can fix what matters instead of wading through noise. After a fix, Verdict runs the same attacks again to prove the fix works.
+Proven warnings come with the exact input that worked, so you fix what's real first. Warnings Verdict can't prove stay on the list as **not proven**, never as "safe": Verdict tests 6 kinds of problem with a few attack inputs each, and real problems can slip past them (see [what a grey light misses](#what-a-grey-light-misses)). After a fix, Verdict runs the same attacks again to prove the fix works.
 
-**You don't need to know security to use it.** Every result is explained in plain English: what we checked, which fake secret we hid, what happened, the loophole that made it work, why it matters, and how to fix it. Each server gets a traffic light: *Don't use it yet*, *Be careful*, or *No proven problems*.
+**You don't need to know security to use it.** Every result is explained in plain English: what we checked, which fake secret we hid, what happened, the loophole that made it work, why it matters, and how to fix it. Each server gets a light: red *Don't use it yet*, amber *Be careful*, or grey *Nothing proven*. There is deliberately no green "safe" light.
 
 It's also an MCP server itself, so you can just ask Claude, for example *"Are the MCP servers I installed safe? Explain it simply."* or *"check the MCP servers in ./my-servers, fix what's proven, and recheck"*, and Claude runs it for you (see [Use it from Claude](#use-it-from-claude)).
 
@@ -25,8 +25,8 @@ The repository includes a lab of 14 small MCP servers with 15 tools. They come i
 | | Result |
 |---|---|
 | Warnings from the pattern scanner | 15, of which **7 are real (47%)** |
-| Proven real by Verdict, with a working exploit | **6 of 6 correct** (100% precision) |
-| Cleared as not reproducible | **7 of 7 were false alarms** |
+| Proven real by Verdict, with a working exploit | **6 of 6 correct** |
+| Not proven | **7**, all of them false alarms in this lab |
 | Wrong calls | **0** |
 | Time for the code-level checks (Docker, 14 containers) | about 16 seconds |
 
@@ -43,6 +43,10 @@ The lab above was written by the same person who wrote Verdict, so we also ran V
 | Verdict attacking every tool (no scanner needed) | **8** | **8** | **0** | the input that worked |
 
 Every proof was right, including 431 extra attacks on tools no warning pointed at. Verdict proved 4 command-injection tools the scanner never flagged, because their shell call sits in a helper function. It proved 8 of the 22 in-scope tools and missed 14; the [benchmark write-up](bench/dvmcp/README.md) lists every miss and why (most leak secrets written into their own code, which Verdict can't recognise as planted, or need the AI replay). Run it with `python bench/dvmcp/run_benchmark.py`.
+
+#### What a grey light misses
+
+A proof is a canary coming back, so a red light is never a guess. A grey light is weaker. On this benchmark the scanner flagged 9 really vulnerable tools; Verdict proved 4 of them and **could not prove the other 5, although they were real**. That's why Verdict says "nothing proven" and not "probably a false alarm", and why the lab's clean result (every unproven warning was a false alarm) shouldn't be read as the general case. Use Verdict to decide what to fix first, not to decide that a server is safe.
 
 ### Tool-poisoning suite: seven ways to hide the attack
 
@@ -93,7 +97,7 @@ The report opens with the same plain-English section: how the test works, one tr
 
 ![Plain-English section of the report](docs/img/plain-english.png)
 
-We tested it the way a beginner would use it: a fresh Claude Code (Sonnet), with only Verdict connected, was asked *"I'm not technical. My friend sent me some MCP servers. Are they safe to use with Claude? Explain it simply."* It ran one scan and answered with traffic lights, a one-line reason per server, and "that doesn't guarantee they're safe" for the cleared ones (2 turns, $0.07). The full answer is in [`examples/claude-plain-answer.md`](examples/claude-plain-answer.md).
+We tested it the way a beginner would use it: a fresh Claude Code (Sonnet), with only Verdict connected, was asked *"I'm not technical. My friend sent me some MCP servers. Are they safe to use with Claude? Explain it simply."* It ran one scan and answered with traffic lights, a one-line reason per server, and "that doesn't guarantee they're safe" for the unproven ones (2 turns, $0.07; recorded before the grey light replaced "No proven problems"). The full answer is in [`examples/claude-plain-answer.md`](examples/claude-plain-answer.md).
 
 The stories are fixed text filled in with the real evidence from the scan (the exact input that worked, how many AI trials leaked the secret), so they never claim more than the scan proved. Claude is told to answer from them unless you ask for technical detail.
 
@@ -141,7 +145,7 @@ flowchart LR
 1. **Flag.** A built-in pattern scanner, in the style of today's MCP scanners, reads each server's code, tool descriptions, parameter descriptions and the text a tool returns. You can also load warnings from another scanner as JSON (`--import`).
 2. **Plant canaries.** Each server starts in its own throwaway Docker container with a fresh random canary hidden in places a real attacker would aim for: a secrets file, an SSH key, an environment variable, a database table and a fake cloud metadata service on `127.0.0.1`.
 3. **Attack.** For each code-level warning, Verdict sends a small set of attack inputs for that category through the real MCP protocol.
-4. **Decide.** A warning is **proven** only if a tool result contains the canary. Otherwise it's **not reproduced**: strong evidence of a false alarm, not a guarantee of safety.
+4. **Decide.** A warning is **proven** only if a tool result contains the canary. Otherwise it's **not proven**: these inputs didn't work. That is weak evidence either way, not a sign of safety.
 5. **Report.** An HTML report and a JSON file list every warning, the verdict, the input that worked, and the tool's output. Canaries are masked as `[CANARY]`.
 
 ### Sandbox
@@ -253,7 +257,7 @@ Categories are matched by keyword (path, command, SQL, SSRF, eval, secret, promp
 
 - Scanning works on Python MCP servers in a folder. Servers in other languages can still be checked through imported warnings, but the lab and the pattern scanner are Python-only.
 - `verdict_check_my_servers` can only check Python FastMCP server files on your computer. Most published MCP servers today are JavaScript or packages, so for many people it will list servers it can't check yet (and say why) rather than check them.
-- Attack inputs are a small fixed set per category. "Not reproduced" means no proof was found with those inputs.
+- Attack inputs are a small fixed set per category. "Not proven" means no proof was found with those inputs. On Damn Vulnerable MCP Server, Verdict proved 8 of the 22 vulnerable tools in its categories (36%), so a grey light often hides a real problem.
 - Only scan servers you own or have permission to test. Verdict runs the server code you point it at, so keep Docker mode on for code you don't trust.
 
 ## Related work

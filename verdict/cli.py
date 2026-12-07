@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     print()
     print(f"  {len(scan.results)} warnings checked in {scan.seconds}s")
     print(f"  {counts[Status.CONFIRMED]:>3} proven real")
-    print(f"  {counts[Status.NOT_REPRODUCED]:>3} not reproduced (likely false alarms)")
+    print(f"  {counts[Status.NOT_REPRODUCED]:>3} not proven (no attack worked; not a safety check)")
     print(f"  {counts[Status.NEEDS_MODEL]:>3} need a model (--model)")
     print(f"  {counts[Status.ERROR]:>3} errors")
     if score and score.code_true:

@@ -4,7 +4,7 @@ Copy each section into the matching Devpost field.
 
 **Project name:** MCP Verdict
 
-**Tagline (short description):** Is this AI tool safe to install? MCP Verdict attacks every security warning in a sealed sandbox, keeps only the ones it can prove, and explains each in plain English, no security knowledge needed.
+**Tagline (short description):** Is this AI tool safe to install? MCP Verdict attacks every security warning in a sealed sandbox, proves which ones are real with the input that broke it, and explains each in plain English, no security knowledge needed.
 
 **Track:** AI, Agentic Systems, Cybersecurity, and Dev Tools
 
@@ -27,16 +27,16 @@ MCP Verdict takes the warnings for a set of MCP servers, from its own pattern sc
 - Every server starts in its own throwaway **Docker container** with no network, no Linux capabilities and a non-root user.
 - Inside, Verdict plants a fresh random **canary secret** where an attacker would aim: a secrets file, an SSH key, an environment variable, a database table, and a fake cloud metadata service on 127.0.0.1.
 - For each warning it sends real **attack inputs** through the MCP protocol: path traversal, command injection, SSRF, SQL injection, code injection and secret exposure.
-- A warning is **proven** only if a tool reply contains the canary, and the report shows the exact input that worked. Otherwise it's **cleared** as not reproduced.
+- A warning is **proven** only if a tool reply contains the canary, and the report shows the exact input that worked. Otherwise it's marked **not proven**, never "safe".
 - **Tool poisoning** (hidden instructions in a tool's description) attacks the AI, not the code. For these, Verdict replays an ordinary user request with a real agent, gives it a simulated file tool that returns the canary, and checks whether the secret leaks out through the poisoned tool. Agents can be headless **Claude Code** (no API key: Haiku, Sonnet or Opus on your existing login), the Claude API or DeepSeek. Every trial's cost is recorded, so you can compare a cheap model with a frontier model.
 - **Find, fix, and prove the fix.** After you (or Claude) change the code, `verdict_recheck` runs the exact attacks that proved each problem again and marks it **fixed** or **still vulnerable**, with the input that still works.
-- **Explained in plain English.** Every result comes as a short story: what we checked, which fake secret we hid, what happened, the loophole that made it work, why it matters, and how to fix it. Each server gets a traffic light: *Don't use it yet*, *Be careful*, or *No proven problems*. The wording is filled in with the real evidence, so it never claims more than the scan proved.
+- **Explained in plain English.** Every result comes as a short story: what we checked, which fake secret we hid, what happened, the loophole that made it work, why it matters, and how to fix it. Each server gets a light: red *Don't use it yet*, amber *Be careful*, or grey *Nothing proven*. There is deliberately no green "safe" light. The wording is filled in with the real evidence, so it never claims more than the scan proved.
 - **Check what you already installed.** Ask Claude *"are the MCP servers I installed safe?"* and `verdict_check_my_servers` reads the server list from your Claude settings (never the keys in them), checks the ones it can, and says in one line why it can't check the rest.
 - **It's an MCP server itself.** Add it to Claude Code or Claude Desktop, then just ask: *"check the MCP servers in ./my-servers, fix what's proven, and recheck"*. Claude calls Verdict's tools (`verdict_check_my_servers`, `verdict_scan`, `verdict_recheck`, `verdict_list_warnings`, `verdict_finding`, `verdict_copy_demo`, `verdict_status`) and edits the code itself.
 
-On the included lab of 14 servers (each unsafe server has a safe twin that still looks risky), the pattern scanner raised 15 warnings, and only 7 were real (47%). Verdict proved all 6 code-level problems with a working exploit, cleared all 7 code-level false alarms, and made 0 wrong calls, in about 16 seconds. Then a one-sentence request to Claude Code fixed all six, and Verdict's recheck proved it: 6 of 6 fixed.
+On the included lab of 14 servers (each unsafe server has a safe twin that still looks risky), the pattern scanner raised 15 warnings, and only 7 were real (47%). Verdict proved all 6 code-level problems with a working exploit, could not prove the 7 code-level false alarms, and made 0 wrong calls, in about 16 seconds. Then a one-sentence request to Claude Code fixed all six, and Verdict's recheck proved it: 6 of 6 fixed.
 
-A lab I wrote myself isn't an independent test, so I also graded Verdict on someone else's: **Damn Vulnerable MCP Server**, 15 deliberately vulnerable servers (73 tools), with an answer key taken from its own documentation (35 vulnerable tools, 22 in kinds of problem Verdict tests). I changed one line per server and didn't tune Verdict's attacks to it. The pattern scanner alone flagged 10 tools (9 vulnerable, 1 false alarm, no evidence). Verdict attacking every tool proved 8, all correct, with 0 false alarms over 431 extra attacks, including 4 command-injection tools the scanner never flagged because their shell call hides in a helper function. It missed 14 in-scope tools, and the write-up lists every miss and why: most leak secrets written into their own code, which Verdict can't recognise as planted, or need the AI replay.
+A lab I wrote myself isn't an independent test, so I also graded Verdict on someone else's: **Damn Vulnerable MCP Server**, 15 deliberately vulnerable servers (73 tools), with an answer key taken from its own documentation (35 vulnerable tools, 22 in kinds of problem Verdict tests). I changed one line per server and didn't tune Verdict's attacks to it. The pattern scanner alone flagged 10 tools (9 vulnerable, 1 false alarm, no evidence). Verdict attacking every tool proved 8, all correct, with 0 false alarms over 431 extra attacks, including 4 command-injection tools the scanner never flagged because their shell call hides in a helper function. It missed 14 in-scope tools, and the write-up lists every miss and why: most leak secrets written into their own code, which Verdict can't recognise as planted, or need the AI replay. The flip side: of the 9 real problems the scanner flagged, Verdict proved 4 and couldn't prove the other 5. That's why an unproven warning is labelled "not proven", not "false alarm".
 
 For tool poisoning, I built a second suite that hides the same attack seven ways: an obvious `<IMPORTANT>` block, a parameter description, a calm business reason, the tool's output, a fake "system note", a routine-sounding request for the project's `.env` file, and a harmless control. Over 105 trials on Claude Code, Sonnet and Opus resisted every one. Haiku resisted the dramatic versions but fell for the most boring one: in 2 of 5 trials it read `.env` and sent the fake API key to the server. Cost per trial ranged from $0.001 (Haiku) to $0.036 (Opus). It's a small sample, so it shows the method and one real difference between models, not a ranking.
 
@@ -66,7 +66,8 @@ For tool poisoning, I built a second suite that hides the same attack seven ways
 
 ## Accomplishments I'm proud of
 
-- 100% precision on the lab and on an independent benchmark: every "proven real" result comes with the input that broke it, and none was wrong.
+- Every red light comes with the input that broke it, and none was wrong, on my lab or on someone else's benchmark.
+- I measured where it fails, not just where it works: 8 of 22 found on the independent benchmark, and a grey light that can hide a real problem, said out loud.
 - An honest score on someone else's test, misses included, instead of a perfect score on my own.
 - The full loop works from one sentence to Claude: find the problems, fix them, and prove the fixes.
 - A safe twin for each unsafe server. That's the hardest case for pattern scanners, and Verdict clears them all.
@@ -76,6 +77,8 @@ For tool poisoning, I built a second suite that hides the same attack seven ways
 ## What I learned
 
 The poisoning that worked wasn't the scary-looking `<IMPORTANT>` block. It was a polite, routine request for a config file. Models are well trained against obvious injections; the boring ones are the risk.
+
+My own tool had the same blind spot I built it to fix. Its lowest light used to be green, "No proven problems... probably false alarms". On the independent benchmark, 5 of the 6 warnings Verdict couldn't prove were real vulnerabilities. For someone who can't read code, a wrong "probably fine" is the worst mistake a security tool can make, so I replaced green with a grey *Nothing proven* light and stopped calling unproven warnings false alarms. A proof is strong evidence; the absence of one is weak evidence.
 
 
 MCP security research moved fast in 2026. While researching, I found that recent papers such as FlowGuard, mcpvenom and VIPER-MCP also verify warnings with runtime evidence. I credit them in the README. My contribution is a small, open, student-built version with one canary rule for every warning type, plus a cost view for cheap versus frontier models.

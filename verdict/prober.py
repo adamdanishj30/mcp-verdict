@@ -4,7 +4,7 @@ Each warning category has a small set of attack inputs. A warning is CONFIRMED
 only if a tool result contains the run's canary secret, which the server can
 reach only through a working exploit. If every attack input runs and none
 reaches the canary, the warning is NOT_REPRODUCED: no proof was found with
-these inputs. That is evidence the warning is a false alarm, not a guarantee.
+these inputs. The warning may still be real; it is not evidence of safety.
 """
 from __future__ import annotations
 

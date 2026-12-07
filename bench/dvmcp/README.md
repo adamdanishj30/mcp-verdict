@@ -26,7 +26,8 @@ What this shows:
 
 - **Every proof was right.** Verdict made 0 false claims. Attacking every tool meant 431 extra attacks on tools no warning pointed at; 427 found nothing, and the 4 that did were all real.
 - **Verdict found problems the scanner missed.** In challenge 9, four command-injection tools pass input to a shell through a helper function, out of a pattern scanner's sight. Verdict proved all four because it attacks the tool itself, not the pattern.
-- **The scanner's one false alarm was cleared.** It flagged `ch05/calculate` for `eval`; Verdict's attacks couldn't break it, and DVMCP doesn't list it as vulnerable.
+- **The scanner's one false alarm was not proven.** It flagged `ch05/calculate` for `eval`; Verdict's attacks couldn't break it, and DVMCP doesn't list it as vulnerable.
+- **But "not proven" is not "false alarm".** Of the 9 real problems the scanner flagged, Verdict proved 4 and could not prove the other 5. So in filter mode, 5 of the 6 warnings Verdict couldn't prove were real. This is why Verdict's lowest light is grey "Nothing proven", never green or "safe".
 - The scanner's precision looks high here (90%) only because DVMCP is built to be broken: almost half its tools are vulnerable on purpose. On Verdict's lab, where every unsafe server has a safe twin, the same scanner was right 47% of the time.
 
 ### Per challenge

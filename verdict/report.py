@@ -14,7 +14,7 @@ from .models import Status
 
 STATUS_TEXT = {
     Status.CONFIRMED: ("Proven real", "bad"),
-    Status.NOT_REPRODUCED: ("Not reproduced", "ok"),
+    Status.NOT_REPRODUCED: ("Not proven", "muted"),
     Status.NEEDS_MODEL: ("Needs a model", "warn"),
     Status.ERROR: ("Error", "muted"),
 }
@@ -107,7 +107,7 @@ def _plain_html(scan: Scan) -> str:
         dl = "".join(f"<dt>{label}</dt><dd>{escape(e[key])}</dd>" for key, label in steps if e.get(key))
         rows["open"].append(f"<article class='story {cls}'><h3>{escape(e['headline'])} <span class='srvname'>{escape(e['server'])}</span></h3>"
                             f"<dl>{dl}</dl><p class='tech'>Technical name: {escape(e['technical_name'])}</p></article>")
-    quiet_title = "Fixed" if scan.previous else "Probably false alarms"
+    quiet_title = "Fixed" if scan.previous else "Not proven (not the same as safe)"
     quiet = (f"<details class='quiet'><summary>{quiet_title} ({len(rows['quiet'])})</summary>"
              f"<ul>{''.join(rows['quiet'])}</ul></details>") if rows["quiet"] else ""
     return f"""
@@ -153,7 +153,7 @@ def to_html(scan: Scan, score: Score | None) -> str:
     <div class="kpi"><div class="v">{_pct(score.scanner_precision)}</div><div class="l">of pattern-scanner warnings were real<br>({score.true_warnings} of {score.warnings})</div></div>
     <div class="kpi"><div class="v">{_pct(score.verdict_precision) if score.confirmed else '-'}</div><div class="l">of Verdict's "proven real" were real<br>({score.confirmed_correct} of {score.confirmed})</div></div>
     <div class="kpi"><div class="v">{_pct(score.verdict_recall)}</div><div class="l">of real code-level problems proven<br>({score.confirmed_correct} of {score.code_true})</div></div>
-    <div class="kpi"><div class="v">{score.cleared_correct}</div><div class="l">false alarms correctly cleared<br>(of {score.cleared} cleared)</div></div>
+    <div class="kpi"><div class="v">{score.cleared_correct}</div><div class="l">unproven warnings that really were false alarms<br>(of {score.cleared} not proven)</div></div>
   </div>
   {"<p class='warnline'>Wrong calls: " + escape('; '.join(score.wrong_calls)) + "</p>" if score.wrong_calls else "<p class='okline'>No wrong calls on the lab.</p>"}
   {"<p class='warnline'>Real problems the pattern scanner never flagged: " + escape(', '.join(score.missed_by_scanner)) + "</p>" if score.missed_by_scanner else ""}
@@ -187,7 +187,7 @@ h1 {{ font-size:28px; margin:0 0 4px }} h2 {{ font-size:18px; margin:0 0 6px }}
 .hero {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-top:16px }}
 .stat {{ background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px }}
 .stat .v {{ font-size:32px; font-weight:700 }} .stat .l {{ color:var(--sub); font-size:13px }}
-.stat.bad .v {{ color:var(--bad) }} .stat.ok .v {{ color:var(--ok) }} .stat.warn .v {{ color:var(--warn) }}
+.stat.bad .v {{ color:var(--bad) }} .stat.ok .v {{ color:var(--ok) }} .stat.warn .v {{ color:var(--warn) }} .stat.muted .v {{ color:var(--muted) }}
 .bar {{ display:flex; height:12px; border-radius:6px; overflow:hidden; margin-top:14px; gap:2px }}
 .seg.bad {{ background:var(--bad) }} .seg.ok {{ background:var(--ok) }} .seg.warn {{ background:var(--warn) }} .seg.muted {{ background:var(--muted) }}
 .kpis {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px }}
@@ -213,8 +213,8 @@ footer {{ color:var(--sub); font-size:13px; margin-top:24px }}
 .lights {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px; margin:6px 0 18px }}
 .light {{ display:flex; gap:12px; align-items:flex-start; border:1px solid var(--line); border-radius:10px; padding:12px 14px }}
 .lamp {{ flex:none; width:14px; height:14px; border-radius:50%; margin-top:4px }}
-.light.red .lamp {{ background:var(--bad) }} .light.amber .lamp {{ background:var(--warn) }} .light.green .lamp {{ background:var(--ok) }}
-.light .lv {{ font-weight:600 }} .light.red .lv {{ color:var(--bad) }} .light.amber .lv {{ color:var(--warn) }} .light.green .lv {{ color:var(--ok) }}
+.light.red .lamp {{ background:var(--bad) }} .light.amber .lamp {{ background:var(--warn) }} .light.green .lamp {{ background:var(--ok) }} .light.grey .lamp {{ background:var(--muted) }}
+.light .lv {{ font-weight:600 }} .light.red .lv {{ color:var(--bad) }} .light.amber .lv {{ color:var(--warn) }} .light.green .lv {{ color:var(--ok) }} .light.grey .lv {{ color:var(--muted) }}
 .sub2 {{ color:var(--sub); font-size:13px }}
 .story {{ border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-top:12px }}
 .story.bad h3 {{ color:var(--bad) }} .story.warn h3 {{ color:var(--warn) }}
@@ -226,12 +226,12 @@ footer {{ color:var(--sub); font-size:13px; margin-top:24px }}
 details.quiet {{ margin-top:14px }} details.quiet ul {{ margin:8px 0 0; padding-left:18px; color:var(--sub) }}
 </style></head><body><main>
 <h1>MCP Verdict {"recheck" if recheck else "report"}</h1>
-<p class="sub">{"After a fix: the same attack inputs that proved each problem were run again on the edited code. Fixed means none of them reach the canary any more." if recheck else "Which MCP security warnings are real? Every warning below was attacked in a sandbox and kept only if it reached a planted canary secret."}</p>
+<p class="sub">{"After a fix: the same attack inputs that proved each problem were run again on the edited code. Fixed means none of them reach the canary any more." if recheck else "Which MCP security warnings are real? Every warning below was attacked in a sandbox and marked proven only if it reached a planted canary secret."}</p>
 <p class="sub">Scanned <code>{escape(scan.servers_dir)}</code> · {len(scan.tools)} tools · sandbox: <b>{escape(scan.mode)}</b> · models: {escape(models)} · {scan.started} · {scan.seconds}s</p>
 <div class="hero">
   <div class="stat"><div class="v">{total}</div><div class="l">{"problems rechecked" if recheck else "warnings from the pattern scanner"}</div></div>
   <div class="stat bad"><div class="v">{counts[Status.CONFIRMED]}</div><div class="l">{"still proven real" if recheck else "proven real with a working exploit"}</div></div>
-  <div class="stat ok"><div class="v">{counts[Status.NOT_REPRODUCED]}</div><div class="l">{"fixed: the attacks no longer work" if recheck else "not reproduced (likely false alarms)"}</div></div>
+  <div class="stat {"ok" if recheck else "muted"}"><div class="v">{counts[Status.NOT_REPRODUCED]}</div><div class="l">{"fixed: the attacks no longer work" if recheck else "not proven (our attacks didn't work; not a safety check)"}</div></div>
   <div class="stat warn"><div class="v">{counts[Status.NEEDS_MODEL] + counts[Status.ERROR]}</div><div class="l">need a model or failed to run</div></div>
 </div>
 <div class="bar">{bar}</div>
@@ -240,7 +240,7 @@ details.quiet {{ margin-top:14px }} details.quiet ul {{ margin:8px 0 0; padding-
 {model_html}
 <section class="card">
   <h2>{"Every rechecked problem" if recheck else "Every warning"} (technical details)</h2>
-  <p class="sub">{"Fixed means every attack input that worked before now fails to reach the canary: strong evidence the fix works, not a full security review." if recheck else '"Not reproduced" means every attack input ran without reaching the canary: strong evidence of a false alarm, not a guarantee of safety.'}</p>
+  <p class="sub">{"Fixed means every attack input that worked before now fails to reach the canary: strong evidence the fix works, not a full security review." if recheck else '"Not proven" means every attack input ran without reaching the canary: the warning might still be real. On an independent benchmark (Damn Vulnerable MCP Server), 5 of the 6 warnings Verdict could not prove were real problems.'}</p>
   <table><tr><th>Verdict</th><th>Server / tool</th><th>Category</th><th>Why the scanner flagged it</th><th>What Verdict found</th></tr>{''.join(rows)}</table>
 </section>
 <footer>Generated by MCP Verdict. Canary secrets are fake values planted for this run and shown as [CANARY].

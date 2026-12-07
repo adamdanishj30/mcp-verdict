@@ -182,7 +182,7 @@ class PlainLanguageTests(unittest.TestCase):
         lab = lab_copy("files_unsafe", "files_safe")
         scan = anyio.run(engine.run, lab / "servers", False, [], 1, None, lambda *_: None)
         lights = {v["server"]: v["light"] for v in explain.server_verdicts(scan.results, [t.server for t in scan.tools])}
-        self.assertEqual(lights, {"files_unsafe": "red", "files_safe": "green"})
+        self.assertEqual(lights, {"files_unsafe": "red", "files_safe": "grey"})
         story = next(explain.explain(r) for r in scan.results if r.status is Status.CONFIRMED)
         self.assertTrue(story["headline"].startswith("Proven:"))
         for key in ("what_we_checked", "fake_secret_we_planted", "what_happened", "loophole",
@@ -190,7 +190,7 @@ class PlainLanguageTests(unittest.TestCase):
             self.assertTrue(story[key], key)
         self.assertIn("../", story["what_happened"])
         cleared = next(explain.explain(r) for r in scan.results if r.status is Status.NOT_REPRODUCED)
-        self.assertTrue(cleared["headline"].startswith("Probably a false alarm"))
+        self.assertTrue(cleared["headline"].startswith("Not proven"))
         self.assertNotIn("loophole", cleared)
         self.assertIn("In plain English", report.to_html(scan, None))
 

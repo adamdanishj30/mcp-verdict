@@ -4,7 +4,7 @@
   --line: rgba(255, 255, 255, 0.09);
   --ink: #e8eaee;
   --sub: #9aa3b2;
-  --dim: #6b7383;
+  --dim: #8b93a3;
   --bad: #ff7b72;
   --warn: #f0b35a;
   --ok: #56d38a;
@@ -33,7 +33,7 @@ a { color: var(--probe); }
 .top { position: fixed; top: 14px; left: 16px; right: 16px; display: flex; align-items: center; gap: 18px; pointer-events: none; }
 .top > * { pointer-events: auto; }
 .brand { display: flex; align-items: center; gap: 9px; font-size: 15px; }
-.mark { width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--key); box-shadow: 0 0 10px rgba(255, 209, 102, .45); }
+.mark { width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--key); }
 .tabs { display: flex; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .tab { background: none; border: 0; color: var(--sub); font: inherit; padding: 6px 12px; border-radius: 7px; cursor: pointer; }
 .tab:hover { color: var(--ink); }
@@ -56,10 +56,10 @@ a { color: var(--probe); }
 .lights li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sub); }
 .lights li b { color: var(--ink); font: 600 13px var(--mono); min-width: 22px; text-align: right; }
 .lamp { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.lamp.red { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
-.lamp.amber { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+.lamp.red { background: var(--bad); }
+.lamp.amber { background: var(--warn); }
 .lamp.grey { background: var(--muted); }
-.lamp.green { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.lamp.green { background: var(--ok); }
 .lamp.off { background: #3a404d; }
 .lamp.pending { background: transparent; border: 1px solid var(--dim); }
 .honest { margin: 0 0 8px; font-size: 12px; color: var(--sub); border-left: 2px solid var(--key); padding-left: 9px; }
@@ -116,10 +116,10 @@ li.is-hit { background: rgba(255, 123, 114, .06); }
 .legend { display: flex; gap: 12px; font-size: 12px; color: var(--sub); }
 .legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.dot.probe { background: var(--probe); box-shadow: 0 0 6px var(--probe); }
+.dot.probe { background: var(--probe); }
 .dot.extra { background: var(--extra); }
-.dot.trial { background: var(--trial); box-shadow: 0 0 6px var(--trial); }
-.dot.key { background: var(--key); box-shadow: 0 0 6px var(--key); transform: rotate(45deg); border-radius: 1px; }
+.dot.trial { background: var(--trial); }
+.dot.key { background: var(--key); transform: rotate(45deg); border-radius: 1px; }
 
 /* labels drawn by CSS2DRenderer */
 .label { font: 12px var(--mono); color: var(--sub); text-align: center; pointer-events: none; white-space: nowrap; text-shadow: 0 1px 3px #000; }

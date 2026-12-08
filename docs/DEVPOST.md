@@ -52,6 +52,7 @@ For tool poisoning, I built a second suite that hides the same attack seven ways
 - A **plain-language layer** that turns each result into a short story from fixed wording plus the scan's real evidence, and a reader for Claude Desktop and Claude Code settings that never returns the keys stored in them.
 - An **attack-every-tool mode**: proof means Verdict doesn't need a scanner to tell it where to look, so it can attack every tool and report only what it proves. A harmless control call stops a tool that leaks secrets anyway from being "proven" for the wrong reason.
 - A **benchmark runner** for Damn Vulnerable MCP Server that downloads it at a pinned commit and grades three setups against its answer key.
+- A **3D replay** in the browser (Three.js) that plays back recorded scans: every dot is a real attack input or AI trial from the saved results, and a red beam fires when one reaches the fake secret. It's a static page, so judges can watch the DVMCP benchmark without installing anything: https://adamdanishj30.github.io/mcp-verdict/replay/
 - **Tests** (unittest, 13 tests) cover the scanner, the replay logic (with scripted stand-in models, so no API cost), fix-then-recheck, attack-every-tool, the plain-language stories, reading installed servers, the MCP server's tools and a full Docker scan of the lab. GitHub Actions runs them on every push on Python 3.10 and 3.12.
 - The demo video is built as code with HyperFrames and GSAP, with Kokoro text-to-speech for the narration.
 
@@ -92,7 +93,7 @@ MCP security research moved fast in 2026. While researching, I found that recent
 
 ## Built with
 
-python, mcp, fastmcp, docker, claude-code, anthropic, deepseek, httpx, anyio, html, css, hyperframes, gsap, kokoro-tts
+python, mcp, fastmcp, docker, claude-code, anthropic, deepseek, httpx, anyio, html, css, javascript, three.js, hyperframes, gsap, kokoro-tts
 
 ## AI tools used (GenHacks rule: list AI tools)
 
@@ -109,4 +110,5 @@ python, mcp, fastmcp, docker, claude-code, anthropic, deepseek, httpx, anyio, ht
 3. [ ] On Devpost, open GenHacks, choose "Enter a submission", and paste the sections above.
 4. [ ] Add the GitHub and YouTube links, pick the track "AI, Agentic Systems, Cybersecurity, and Dev Tools", upload `docs/img/cover.png` as the project thumbnail (3:2), and add screenshots from `docs/img/`. Leave the team as just you: the rules allow solo entries.
 5. [ ] Submit before **26 Dec 2026, 5:00 PM Eastern Time** (27 Dec, 6:00 AM Malaysia time).
-6. [ ] Optional: add `mcp-verdict` to your own Claude and record a 20-second clip of asking it to scan, fix and recheck, as an extra for the project gallery.
+6. [ ] Add the 3D replay link (https://adamdanishj30.github.io/mcp-verdict/replay/) under "Try it out", and `docs/img/replay.png` as a gallery image.
+7. [ ] Optional: add `mcp-verdict` to your own Claude and record a 20-second clip of asking it to scan, fix and recheck, as an extra for the project gallery.

@@ -12,6 +12,12 @@ It's also an MCP server itself, so you can just ask Claude, for example *"Are th
 
 ![MCP Verdict: is this AI tool safe to install?](docs/img/cover.png)
 
+### Watch a real scan play back
+
+[**Open the 3D replay**](https://adamdanishj30.github.io/mcp-verdict/replay/) (runs in the browser, nothing to install). It plays back four recorded scans: the lab, the fix-and-recheck, the Damn Vulnerable MCP Server benchmark, and the 105 AI poisoning trials. Every moving dot is a real attack input or AI trial from the saved results. When one reaches the planted fake secret, a red beam fires and the server's light changes. Click any box to see its evidence. Nothing runs live in your browser, and the page says so. The page is in [`docs/replay/`](docs/replay), and `python docs/replay/build_data.py` rebuilds its data from the saved scans.
+
+![The replay mid-scan: an attack input on Damn Vulnerable MCP Server challenge 9 reaches the fake secret](docs/img/replay.png)
+
 ## Why
 
 MCP servers give AI assistants real tools: files, shell commands, databases, the web. That makes them a security risk, and scanners exist to check them. Most scanners match patterns, though, such as "this code calls `subprocess`" or "this description says IMPORTANT". Patterns can't tell safe use from unsafe use, so the warnings are noisy. An independent audit of 33 public MCP servers found that about 78% of one popular scanner's pattern detections were false positives or intended features ([AppSecSanta, 2026](https://appsecsanta.com/research/mcp-server-security-audit-2026)).
@@ -266,7 +272,7 @@ Research on MCP security moved fast in 2026. Closest to this project: FlowGuard 
 
 ## Built with
 
-Python, the official [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk), Docker, the Anthropic Python SDK and httpx. Built during GenHacks 2026 by Adam Danish bin Jamaludin (UiTM), with help from Claude Code (an AI coding assistant) for code, tests and documentation.
+Python, the official [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk), Docker, the Anthropic Python SDK and httpx. The replay uses [three.js](https://threejs.org) (MIT, vendored in `docs/replay/vendor/`). Built during GenHacks 2026 by Adam Danish bin Jamaludin (UiTM), with help from Claude Code (an AI coding assistant) for code, tests and documentation.
 
 ## License
 

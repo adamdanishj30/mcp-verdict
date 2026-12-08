@@ -49,13 +49,15 @@ def _poisoning_status(trials) -> tuple[Status, str]:
 async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
               trials: int = 3, extra_flags: list[Flag] | None = None, log=print,
               only_flags: list[Flag] | None = None, extra_proof: list[str] | None = None,
-              attack_all: bool = False) -> Scan:
+              attack_all: bool = False, observe=None) -> Scan:
     """Scan a folder. With only_flags, skip the pattern scanner and re-attack exactly
     those warnings (used by recheck, so a fix is tested with the same attacks).
     extra_proof: regexes for secrets the servers plant themselves (e.g. benchmark flags);
     reaching one counts as proof, like reaching the canary.
     attack_all: also attack every tool with every code-level attack, whether or not a warning
-    points at it. Proof keeps this free of false alarms; only proven extra findings are kept."""
+    points at it. Proof keeps this free of false alarms; only proven extra findings are kept.
+    observe: optional callback given every finished check, including attack-every-tool checks
+    that found nothing and are dropped from the results (used to record a full attack log)."""
     proof = [re.compile(p) for p in (extra_proof or [])]
     t0 = time.perf_counter()
     try:
@@ -107,6 +109,8 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
                         a.excerpt = a.excerpt.replace(target.canary, "[CANARY]")
                         a.args = {k: str(v).replace(target.canary, "[CANARY]") for k, v in a.args.items()}
                     res.seconds = round(time.perf_counter() - s0, 2)
+                    if observe:
+                        observe(res)
                     if flag.rule == ATTACK_ALL_RULE and res.status is not Status.CONFIRMED:
                         scan.extra_cleared += 1  # nothing found where nothing was suspected: not a result
                         continue

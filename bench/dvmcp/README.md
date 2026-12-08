@@ -72,3 +72,11 @@ python bench/dvmcp/run_benchmark.py          # needs Docker; downloads DVMCP int
 ```
 
 It writes [`results.json`](results.json) and a report in [`report/`](report/verdict-report.html).
+
+`results.json` counts the attack-every-tool checks that found nothing but doesn't store them. To keep every input, run the same scan with
+
+```bash
+python bench/dvmcp/record_attack_log.py      # same commit, staging and attacks; no AI
+```
+
+It writes [`attack_log.json`](attack_log.json): all 442 checks and 1,288 attack inputs. It refuses to write the log unless the proven tools match `results.json`. The 3D replay ([`docs/replay/`](../../docs/replay)) plays back this file.

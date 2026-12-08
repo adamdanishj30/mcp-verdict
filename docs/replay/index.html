@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCP Verdict: replay of a recorded scan</title>
+<meta name="description" content="Watch a real MCP Verdict scan play back in 3D: every attack input, every planted fake secret, every proof.">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<div id="stage" aria-hidden="true"></div>
+
+<header class="top panel-free">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <span><b>MCP Verdict</b> <span class="dim">replay</span></span>
+  </div>
+  <nav id="tabs" class="tabs" aria-label="Choose a recorded scan"></nav>
+  <a class="repo" href="https://github.com/adamdanishj30/mcp-verdict" target="_blank" rel="noopener">Source on GitHub</a>
+</header>
+
+<aside id="info" class="panel info">
+  <p class="kicker" id="kicker"></p>
+  <h1 id="title">Loading…</h1>
+  <p class="blurb" id="blurb"></p>
+  <dl class="counters">
+    <div><dt id="c-run-label">Attack inputs run</dt><dd><span id="c-run">0</span><span class="of" id="c-run-of"></span></dd></div>
+    <div class="bad"><dt>Reached the fake secret</dt><dd id="c-hits">0</dd></div>
+  </dl>
+  <ul class="lights" id="lights"></ul>
+  <p class="honest" id="honest"></p>
+  <ul class="notes" id="notes"></ul>
+</aside>
+
+<aside id="feed" class="panel feed" aria-live="off">
+  <div class="feed-head"><span>Attack log</span><span class="dim" id="feed-sub">newest first</span></div>
+  <ol id="feed-list"></ol>
+</aside>
+
+<aside id="detail" class="panel detail" hidden>
+  <button class="close" id="detail-close" aria-label="Close">×</button>
+  <div id="detail-body"></div>
+</aside>
+
+<footer class="controls panel">
+  <button id="play" class="btn primary" aria-label="Play">Play</button>
+  <button id="restart" class="btn" aria-label="Restart">Restart</button>
+  <div class="speeds" role="group" aria-label="Speed">
+    <button class="btn speed" data-speed="1">1×</button>
+    <button class="btn speed" data-speed="4">4×</button>
+    <button class="btn speed" data-speed="16">16×</button>
+  </div>
+  <input id="scrub" type="range" min="0" max="1" value="0" step="1" aria-label="Replay position">
+  <span class="pos" id="pos">0 / 0</span>
+  <div class="legend" aria-label="Legend">
+    <span><i class="dot probe"></i>scanner warning attacked</span>
+    <span><i class="dot extra"></i>attacked anyway</span>
+    <span><i class="dot trial"></i>AI trial</span>
+    <span><i class="dot key"></i>planted fake secret</span>
+  </div>
+</footer>
+
+<div id="toast" class="toast" hidden></div>
+<noscript><p class="noscript">This replay needs JavaScript and WebGL. The same results are in the <a href="https://github.com/adamdanishj30/mcp-verdict/tree/main/examples">HTML report</a>.</p></noscript>
+<script type="module" src="replay.js"></script>
+</body>
+</html>

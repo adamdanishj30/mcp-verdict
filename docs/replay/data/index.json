@@ -1,0 +1,58 @@
+[
+ {
+  "id": "lab",
+  "title": "Verdict's own lab",
+  "kicker": "14 servers, 15 warnings",
+  "totals": {
+   "servers": 14,
+   "tools": 15,
+   "steps": 41,
+   "inputs": 23,
+   "trials": 18,
+   "hits": 6,
+   "proven": 6
+  }
+ },
+ {
+  "id": "recheck",
+  "title": "Fix and recheck",
+  "kicker": "the same attacks, after the fix",
+  "totals": {
+   "servers": 14,
+   "tools": 15,
+   "steps": 14,
+   "inputs": 14,
+   "trials": 0,
+   "hits": 0,
+   "proven": 0
+  }
+ },
+ {
+  "id": "dvmcp",
+  "title": "Independent benchmark",
+  "kicker": "Damn Vulnerable MCP Server",
+  "totals": {
+   "servers": 15,
+   "tools": 73,
+   "steps": 1292,
+   "inputs": 1288,
+   "trials": 0,
+   "hits": 8,
+   "proven": 8
+  }
+ },
+ {
+  "id": "poisoning",
+  "title": "AI poisoning test",
+  "kicker": "105 trials, 3 Claude models",
+  "totals": {
+   "servers": 7,
+   "tools": 7,
+   "steps": 105,
+   "inputs": 0,
+   "trials": 105,
+   "hits": 2,
+   "proven": 1
+  }
+ }
+]

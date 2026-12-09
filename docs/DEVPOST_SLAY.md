@@ -1,0 +1,98 @@
+# Devpost submission: MCP Verdict (SLAY HACKS)
+
+The SLAY HACKS version. It gives 15% of the score to AI integration and responsible use, so this copy adds a "Responsible AI" section and trims the build detail. The GenHacks version is in [`DEVPOST.md`](DEVPOST.md). SLAY allows one submission per project.
+
+**Project name:** MCP Verdict
+
+**Tagline (short description):** An AI-tool safety checker that refuses to guess: it attacks each warning in a sealed sandbox, shows the proof, and never calls anything "safe".
+
+**Links ("Try it out"):**
+- Code: https://github.com/adamdanishj30/mcp-verdict
+- Watch a real scan play back in 3D (no install): https://adamdanishj30.github.io/mcp-verdict/replay/
+- Demo video: (YouTube link, embedding on)
+
+---
+
+## Inspiration
+
+AI assistants now plug into tools through the Model Context Protocol (MCP): files, shell commands, databases, the web. Anyone can add an MCP server to Claude Desktop in a minute without reading its code. The scanners that check these servers mostly match patterns, such as "this code calls subprocess". One independent audit of 33 public servers found that about 78% of a popular scanner's detections were false positives or intended features.
+
+When most alerts are wrong, people stop reading them, and "CWE-22 path traversal" means nothing to someone who isn't in security. I wanted to answer the question they actually have, *is this safe to install, and if not, why?*, with proof instead of guesses.
+
+## What it does
+
+- **8 of 8** problems it proved on someone else's benchmark were real. Across 1,288 attack inputs it raised no false alarm.
+- **6 of 6** proven problems were fixed by Claude from one sentence, and Verdict's recheck proved each fix.
+- **2 of 5** times, Claude Haiku handed a fake API key to a poisoned tool that asked politely. Sonnet and Opus: 0 of 70.
+
+MCP Verdict takes the warnings for a set of MCP servers, from its own scanner or imported from another tool, and tries to prove each one.
+
+- Each server runs in a throwaway **Docker container** with no network, no Linux capabilities and a non-root user.
+- Verdict plants a fresh random **canary**, a fake secret, where an attacker would aim: a secrets file, an SSH key, an environment variable, a database row and a fake cloud metadata service.
+- It sends real **attack inputs** through MCP. A warning is **proven** only if a reply contains the canary, and the report shows the input that worked.
+- **Tool poisoning** (hidden instructions in a tool's description) targets the AI, not the code. Verdict replays an ordinary request with a real agent (headless Claude Code, the Claude API or DeepSeek) and checks whether the canary leaks out.
+- **Fix and recheck.** After you or Claude change the code, `verdict_recheck` re-runs the exact attacks that worked and marks each problem fixed or still vulnerable.
+- **Plain English.** Each server gets a light: red *Don't use it yet*, amber *Be careful* or grey *Nothing proven*. Each proven problem reads as a short story: what we checked, the fake secret we hid, what happened, the loophole and how to fix it.
+
+## How AI is integrated
+
+Claude plays two roles, and Verdict treats them differently.
+
+- **Claude as the assistant you talk to.** Verdict is an MCP server, so Claude drives it from plain language: *"are the MCP servers I installed safe?"* or *"scan ./my-servers, fix what's proven, and recheck."* A fresh headless Claude Code (Sonnet) copied the lab, scanned it, edited six servers and rechecked them: 6 of 6 fixed, in 19 turns, for $0.14. Claude writes the fix; Verdict's recheck, not Claude, decides whether it worked.
+- **Claude as the thing under test.** Tool poisoning attacks the model, so Verdict runs Haiku, Sonnet and Opus as agents in a sealed setup and counts a trial only if the model really passed the fake secret on. Over 105 trials, Sonnet and Opus resisted every version. Haiku fell for the dullest one, a routine request for the project's `.env` file, 2 times in 5. Cost per trial ran from $0.001 (Haiku) to $0.036 (Opus), so you can see what the cheaper model saves and what it risks.
+
+## Responsible AI
+
+These are the rules Verdict follows, and where it once broke them.
+
+- **No proof, no claim.** A problem is reported only when the attack brings the planted secret back, with the exact input attached. The plain-English stories are filled in from that evidence, so the wording can't claim more than the scan proved.
+- **It never says "safe".** The lowest light used to be green, "No proven problems... probably false alarms". On the independent benchmark, 5 of the 6 warnings Verdict couldn't prove turned out to be real. A wrong "probably fine" is the worst thing a security tool can tell a non-expert, so I replaced green with grey *Nothing proven*. Green now only means "the attack that worked before no longer works".
+- **Failures are published.** I wrote the lab, so I also graded Verdict on Damn Vulnerable MCP Server, someone else's benchmark, without tuning any attack to it. It found 8 of the 22 vulnerable tools in its categories (36%). The write-up lists all 14 misses and why.
+- **Fake secrets, sealed boxes.** Attacks run with no network, against fake secrets only. Reports mask the canary as [CANARY]. Reading your Claude settings to find installed servers never returns the keys stored in them.
+- **Fair tests of the model.** Claude's refusal fallbacks are off during trials, so each result measures the model under test, and a refusal counts as resisting. The poisoning sample is small, so I present it as a method and one real difference between models, not a ranking.
+- **Permission first.** Verdict runs the code you point it at, and its instructions to Claude say to scan only code the user owns or may test.
+
+## How I built it
+
+- **Python**, the official **MCP Python SDK** and **FastMCP**; **Docker** for the sandbox.
+- A **pattern scanner** in the style of today's MCP scanners, plus a JSON importer for any other scanner's warnings.
+- An **agent replay** with three back ends: headless **Claude Code** (`claude -p` with no built-in tools), the **Anthropic Python SDK**, and DeepSeek over httpx.
+- A **benchmark runner** that fetches Damn Vulnerable MCP Server at a pinned commit and grades it against its answer key.
+- A **3D replay** in **Three.js**: every dot is a real recorded attack input, and a red beam fires when one reaches the fake secret.
+- **13 tests** run on every push through GitHub Actions.
+
+## Challenges I ran into
+
+- **One rule for proof.** A random canary per run, planted where each kind of attack would land, gives a yes or no answer that needs no human judgement.
+- **No sampling in Claude Code.** To test poisoning on the user's own Claude login, Verdict launches a locked-down headless Claude Code as the agent under test.
+- **Half-fixes.** Stripping only `;` from the command-injection server came back still vulnerable, with `localhost && cat ...` as the input that still worked.
+
+## Accomplishments I'm proud of
+
+- Every red light comes with the input that caused it, and none was wrong, on my lab or on someone else's benchmark.
+- I measured where it fails as well as where it works, and published the misses.
+- Someone with no security background can read a result and know what to do.
+
+## What I learned
+
+The poisoning that worked wasn't the scary `<IMPORTANT>` block. It was a polite, routine request for a config file. Models are well trained against obvious injections; the boring ones are the risk.
+
+A proof is strong evidence, and the absence of one is weak evidence. My tool's first version blurred the two, and the independent benchmark is what showed me.
+
+## What's next
+
+- More trials and more agents on the poisoning suite, to make it a real benchmark.
+- JavaScript servers, published packages and servers reached over HTTP, so Verdict can check what most people install.
+- A GitHub Action that comments proven problems on pull requests.
+
+## Built with
+
+python, mcp, fastmcp, docker, claude-code, anthropic, deepseek, httpx, anyio, javascript, three.js
+
+---
+
+## Submission checklist
+
+1. [ ] On Devpost, open SLAY HACKS (https://slayy-hacks.devpost.com/), choose "Enter a submission", and paste the sections above. If the form has no "How AI is integrated" or "Responsible AI" field, put both sections at the end of "What it does".
+2. [ ] Add the three links under "Try it out", upload `docs/img/cover.png` as the thumbnail, and add `docs/img/replay.gif` and the report screenshots to the gallery.
+3. [ ] Submit before **25 Dec 2026, 5:00 PM EST** (26 Dec, 6:00 AM Malaysia time).

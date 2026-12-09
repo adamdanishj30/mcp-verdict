@@ -16,7 +16,7 @@ It's also an MCP server itself, so you can just ask Claude, for example *"Are th
 
 [**Open the 3D replay**](https://adamdanishj30.github.io/mcp-verdict/replay/) (runs in the browser, nothing to install). It plays back four recorded scans: the lab, the fix-and-recheck, the Damn Vulnerable MCP Server benchmark, and the 105 AI poisoning trials. Every moving dot is a real attack input or AI trial from the saved results. When one reaches the planted fake secret, a red beam fires and the server's light changes. Click any box to see its evidence. Nothing runs live in your browser, and the page says so. The page is in [`docs/replay/`](docs/replay), and `python docs/replay/build_data.py` rebuilds its data from the saved scans.
 
-![The replay mid-scan: an attack input on Damn Vulnerable MCP Server challenge 9 reaches the fake secret](docs/img/replay.png)
+![The replay mid-scan: three tools on Damn Vulnerable MCP Server challenge 9 each send the fake secret back, one red beam per proof](docs/img/replay.gif)
 
 ## Why
 

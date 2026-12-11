@@ -85,6 +85,7 @@ A proof is strong evidence, and the absence of one is weak evidence. My tool's f
 
 ## What's next
 
+- **Verdict Live: always-on watching.** A server that passes its check can still turn bad later, after an update or on a timer. Next, the start-up watcher stays on while you use each installed server. If one that was quiet in testing suddenly reaches the internet or opens your keys, it is stopped and you're told why, with one alert shared with Second Look.
 - More trials and more agents on the poisoning suite, to make it a real benchmark.
 - JavaScript servers, published packages and servers reached over HTTP, so Verdict can check what most people install.
 - A GitHub Action that comments proven problems on pull requests.

@@ -25,6 +25,7 @@ def to_json(scan: Scan, score: Score | None) -> dict:
         "servers_dir": scan.servers_dir, "mode": scan.mode, "models": scan.models,
         "started": scan.started, "seconds": scan.seconds, "tool_count": len(scan.tools),
         "results": [r.to_dict() for r in scan.results],
+        "startup": scan.startup,
         "score": (asdict(score) | {"scanner_precision": score.scanner_precision,
                                    "verdict_precision": score.verdict_precision,
                                    "verdict_recall": score.verdict_recall}) if score else None,
@@ -79,6 +80,8 @@ def recheck_label(scan: Scan, r) -> tuple[str, str] | None:
     if r.status is Status.NOT_REPRODUCED:
         return "Fixed", "ok"
     if r.status is Status.CONFIRMED:
+        if r.evolution:
+            return "Half fixed", "bad"  # the old input is blocked, an evolved variation still works
         return "Still vulnerable", "bad"
     if r.status is Status.ERROR and "not published" in r.detail:
         return "Tool removed", "muted"
@@ -92,12 +95,20 @@ def _plain_html(scan: Scan) -> str:
         f"<div class='light {v['light']}'><span class='lamp'></span><div><b>{escape(v['server'])}</b>"
         f"<div class='lv'>{escape(v['verdict'])}</div><div class='sub2'>{escape(v['why'])}</div></div></div>"
         for v in explain.server_verdicts(scan.results, [] if scan.previous else [t.server for t in scan.tools],
-        recheck=bool(scan.previous)))
+        recheck=bool(scan.previous), startup=scan.startup))
     rows = {"open": [], "quiet": []}
     steps = (("what_we_checked", "What we checked"), ("fake_secret_we_planted", "Fake secret we hid"),
-             ("what_happened", "What happened"), ("loophole", "The loophole"),
+             ("what_happened", "What happened"), ("known_attack", "Known attack"), ("loophole", "The loophole"),
              ("why_it_matters", "Why it matters"), ("how_to_fix", "How to fix it"))
     rank = {Status.CONFIRMED: 0, Status.NEEDS_MODEL: 1, Status.ERROR: 1, Status.NOT_REPRODUCED: 2}
+    for c in sorted(scan.startup, key=lambda c: (c["light"] != "red", c["server"])):
+        e = explain.startup_story(c)
+        if e:
+            cls = "bad" if e["result"] == "startup_red" else "warn"
+            dl = "".join(f"<dt>{label}</dt><dd>{escape(e[key])}</dd>" for key, label in steps if e.get(key))
+            rows["open"].append(f"<article class='story {cls}'><h3>{escape(e['headline'])} <span class='srvname'>"
+                                f"{escape(e['server'])}</span></h3><dl>{dl}</dl><p class='tech'>Technical name: "
+                                f"{escape(e['technical_name'])}</p></article>")
     for r in sorted(scan.results, key=lambda r: (rank[r.status], r.flag.key)):
         e = explain.explain(r, labels.get(id(r)))
         if e["result"] in ("not_proven", "fixed") and not (e["result"] == "not_proven" and r.flag.category.needs_model):

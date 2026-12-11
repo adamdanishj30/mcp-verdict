@@ -97,6 +97,7 @@ class Result:
     trials: list[AgentTrial] = field(default_factory=list)
     detail: str = ""
     seconds: float = 0.0
+    evolution: dict | None = None   # evolved attacks run after the fixed inputs failed (evolve.py)
 
     def to_dict(self) -> dict:
         d = asdict(self)

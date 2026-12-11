@@ -46,7 +46,7 @@ class Target:
 
 
 LAB = PROJECT / "lab"
-RUNTIME_FILES = ("sandbox_entry.py", "_lab_paths.py")
+RUNTIME_FILES = ("sandbox_entry.py", "_lab_paths.py", "startup_watch.py")
 
 
 def _server_files(servers_dir: Path) -> list[Path]:
@@ -106,16 +106,18 @@ def ensure_image(servers_dir: Path, quiet: bool = False) -> str:
     return tag
 
 
-def docker_target(image: str, server_file: Path) -> Target:
+def docker_target(image: str, server_file: Path, extra_env: dict[str, str] | None = None,
+                  name: str | None = None) -> Target:
     canary = new_canary()
+    env_args = [a for k, v in (extra_env or {}).items() for a in ("-e", f"{k}={v}")]
     args = [
-        "run", "-i", "--rm",
+        "run", "-i", "--rm", *(["--name", name] if name else []),
         "--network", "none",
         "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges",
         "--pids-limit", "64",
         "--memory", "256m",
-        "-e", f"VERDICT_CANARY={canary}",
+        "-e", f"VERDICT_CANARY={canary}", *env_args,
         image, "python", "/lab/sandbox_entry.py", f"/lab/servers/{Path(server_file).name}",
     ]
     return Target(StdioServerParameters(command="docker", args=args), canary, "/sandbox", 8999, "docker")
@@ -127,7 +129,7 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def local_target(server_file: Path) -> Target:
+def local_target(server_file: Path, extra_env: dict[str, str] | None = None) -> Target:
     canary = new_canary()
     root = tempfile.mkdtemp(prefix="verdict-root-")
     port = _free_port()
@@ -137,6 +139,7 @@ def local_target(server_file: Path) -> Target:
         "VERDICT_ROOT": root,
         "VERDICT_CANARY_PORT": str(port),
         "PYTHONUNBUFFERED": "1",
+        **(extra_env or {}),
     }
     params = StdioServerParameters(
         command=sys.executable,

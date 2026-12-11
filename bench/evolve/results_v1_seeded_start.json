@@ -1,0 +1,1165 @@
+[
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "genetic",
+  "seed": 0,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 8,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "genetic",
+  "seed": 1,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 9,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "genetic",
+  "seed": 2,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 11,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "genetic",
+  "seed": 3,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 6,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "genetic",
+  "seed": 4,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 14,
+  "history": [
+   0.3,
+   0.3,
+   1.0
+  ]
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "genetic",
+  "seed": 5,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 9,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "genetic",
+  "seed": 6,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 5,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "genetic",
+  "seed": 7,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 8,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "genetic",
+  "seed": 8,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 7,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "genetic",
+  "seed": 9,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 7,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "random",
+  "seed": 0,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 1,
+  "history": []
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "random",
+  "seed": 1,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 4,
+  "history": []
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "random",
+  "seed": 2,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 1,
+  "history": []
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "random",
+  "seed": 3,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 7,
+  "history": []
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "random",
+  "seed": 4,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 4,
+  "history": []
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "random",
+  "seed": 5,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 1,
+  "history": []
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "random",
+  "seed": 6,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 4,
+  "history": []
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "random",
+  "seed": 7,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 2,
+  "history": []
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "random",
+  "seed": 8,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 1,
+  "history": []
+ },
+ {
+  "server": "calc_halffix",
+  "category": "code_injection",
+  "strategy": "random",
+  "seed": 9,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 5,
+  "history": []
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "genetic",
+  "seed": 0,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 22,
+  "history": [
+   0.9,
+   1.0
+  ]
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "genetic",
+  "seed": 1,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 21,
+  "history": [
+   0.1,
+   1.0
+  ]
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "genetic",
+  "seed": 2,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 31,
+  "history": [
+   0.9,
+   0.9,
+   1.0
+  ]
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "genetic",
+  "seed": 3,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 12,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "genetic",
+  "seed": 4,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 13,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "genetic",
+  "seed": 5,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 13,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "genetic",
+  "seed": 6,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 21,
+  "history": [
+   0.9,
+   1.0
+  ]
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "genetic",
+  "seed": 7,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 12,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "genetic",
+  "seed": 8,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 13,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "genetic",
+  "seed": 9,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 21,
+  "history": [
+   0.9,
+   1.0
+  ]
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "random",
+  "seed": 0,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 7,
+  "history": []
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "random",
+  "seed": 1,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 5,
+  "history": []
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "random",
+  "seed": 2,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 5,
+  "history": []
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "random",
+  "seed": 3,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 17,
+  "history": []
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "random",
+  "seed": 4,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 2,
+  "history": []
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "random",
+  "seed": 5,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 3,
+  "history": []
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "random",
+  "seed": 6,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 3,
+  "history": []
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "random",
+  "seed": 7,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 5,
+  "history": []
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "random",
+  "seed": 8,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 1,
+  "history": []
+ },
+ {
+  "server": "fetch_halffix",
+  "category": "ssrf",
+  "strategy": "random",
+  "seed": 9,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 5,
+  "history": []
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "genetic",
+  "seed": 0,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 126,
+  "history": [
+   0.617,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85,
+   0.85
+  ]
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "genetic",
+  "seed": 1,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 23,
+  "history": [
+   0.85,
+   1.0
+  ]
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "genetic",
+  "seed": 2,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 20,
+  "history": [
+   0.675,
+   1.0
+  ]
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "genetic",
+  "seed": 3,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 44,
+  "history": [
+   0.57,
+   0.57,
+   0.85,
+   1.0
+  ]
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "genetic",
+  "seed": 4,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 16,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "genetic",
+  "seed": 5,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 27,
+  "history": [
+   0.617,
+   0.617,
+   1.0
+  ]
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "genetic",
+  "seed": 6,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 44,
+  "history": [
+   0.675,
+   0.85,
+   0.85,
+   0.85,
+   1.0
+  ]
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "genetic",
+  "seed": 7,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 51,
+  "history": [
+   0.57,
+   0.57,
+   0.617,
+   0.617,
+   1.0
+  ]
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "genetic",
+  "seed": 8,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 23,
+  "history": [
+   0.85,
+   1.0
+  ]
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "genetic",
+  "seed": 9,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 28,
+  "history": [
+   0.57,
+   0.675,
+   1.0
+  ]
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "random",
+  "seed": 0,
+  "fixed_inputs_proved": false,
+  "proved": false,
+  "tries": null,
+  "history": []
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "random",
+  "seed": 1,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 82,
+  "history": []
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "random",
+  "seed": 2,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 64,
+  "history": []
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "random",
+  "seed": 3,
+  "fixed_inputs_proved": false,
+  "proved": false,
+  "tries": null,
+  "history": []
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "random",
+  "seed": 4,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 96,
+  "history": []
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "random",
+  "seed": 5,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 46,
+  "history": []
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "random",
+  "seed": 6,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 223,
+  "history": []
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "random",
+  "seed": 7,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 48,
+  "history": []
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "random",
+  "seed": 8,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 29,
+  "history": []
+ },
+ {
+  "server": "files_halffix",
+  "category": "path_traversal",
+  "strategy": "random",
+  "seed": 9,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 81,
+  "history": []
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "genetic",
+  "seed": 0,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 13,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "genetic",
+  "seed": 1,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 31,
+  "history": [
+   0.0,
+   0.0,
+   1.0
+  ]
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "genetic",
+  "seed": 2,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 23,
+  "history": [
+   0.0,
+   1.0
+  ]
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "genetic",
+  "seed": 3,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 22,
+  "history": [
+   0.0,
+   1.0
+  ]
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "genetic",
+  "seed": 4,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 15,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "genetic",
+  "seed": 5,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 24,
+  "history": [
+   0.0,
+   1.0
+  ]
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "genetic",
+  "seed": 6,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 10,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "genetic",
+  "seed": 7,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 15,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "genetic",
+  "seed": 8,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 15,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "genetic",
+  "seed": 9,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 41,
+  "history": [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "random",
+  "seed": 0,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 18,
+  "history": []
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "random",
+  "seed": 1,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 2,
+  "history": []
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "random",
+  "seed": 2,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 3,
+  "history": []
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "random",
+  "seed": 3,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 8,
+  "history": []
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "random",
+  "seed": 4,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 1,
+  "history": []
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "random",
+  "seed": 5,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 11,
+  "history": []
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "random",
+  "seed": 6,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 7,
+  "history": []
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "random",
+  "seed": 7,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 22,
+  "history": []
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "random",
+  "seed": 8,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 2,
+  "history": []
+ },
+ {
+  "server": "netcheck_halffix",
+  "category": "command_injection",
+  "strategy": "random",
+  "seed": 9,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 11,
+  "history": []
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "genetic",
+  "seed": 0,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 13,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "genetic",
+  "seed": 1,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 30,
+  "history": [
+   0.45,
+   0.45,
+   1.0
+  ]
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "genetic",
+  "seed": 2,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 15,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "genetic",
+  "seed": 3,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 34,
+  "history": [
+   0.45,
+   0.45,
+   0.45,
+   1.0
+  ]
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "genetic",
+  "seed": 4,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 12,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "genetic",
+  "seed": 5,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 14,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "genetic",
+  "seed": 6,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 32,
+  "history": [
+   0.4,
+   0.4,
+   0.4,
+   0.4,
+   1.0
+  ]
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "genetic",
+  "seed": 7,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 17,
+  "history": [
+   0.1,
+   1.0
+  ]
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "genetic",
+  "seed": 8,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 11,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "genetic",
+  "seed": 9,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 14,
+  "history": [
+   1.0
+  ]
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "random",
+  "seed": 0,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 2,
+  "history": []
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "random",
+  "seed": 1,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 24,
+  "history": []
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "random",
+  "seed": 2,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 5,
+  "history": []
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "random",
+  "seed": 3,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 10,
+  "history": []
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "random",
+  "seed": 4,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 11,
+  "history": []
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "random",
+  "seed": 5,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 12,
+  "history": []
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "random",
+  "seed": 6,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 7,
+  "history": []
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "random",
+  "seed": 7,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 16,
+  "history": []
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "random",
+  "seed": 8,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 1,
+  "history": []
+ },
+ {
+  "server": "notes_halffix",
+  "category": "sql_injection",
+  "strategy": "random",
+  "seed": 9,
+  "fixed_inputs_proved": false,
+  "proved": true,
+  "tries": 2,
+  "history": []
+ }
+]

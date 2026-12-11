@@ -11,7 +11,7 @@ import os
 import re
 import shutil
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 JS_RUNNERS = {"node", "npx", "bun", "bunx", "deno", "pnpm", "yarn", "npm"}
@@ -26,6 +26,7 @@ class Installed:
     checkable: bool
     reason: str         # plain-language: what it is, or why it can't be checked
     file: Path | None = None
+    files: list[Path] = field(default_factory=list)  # files it starts from, for the known-attack check
 
     def to_dict(self) -> dict:
         d = {"name": self.name, "app": self.app, "can_check": self.checkable, "about": self.reason}
@@ -67,8 +68,38 @@ def _base(cmd: str) -> str:
     return re.sub(r"\.(exe|cmd|bat)$", "", Path(cmd).name.lower())
 
 
+def entry_files(spec: dict, limit: int = 40) -> list[Path]:
+    """The files a server starts from (its command and file arguments), plus same-type files next to
+    them. Read-only: used to look for known-attack fingerprints in any language."""
+    words = [str(spec.get("command") or "")] + [str(a) for a in (spec.get("args") or [])]
+    base = Path(os.path.expanduser(os.path.expandvars(str(spec.get("cwd") or "."))))
+    found: list[Path] = []
+    for w in words:
+        for part in re.split(r"\s*&&\s*|\s+", w) if " " in w and not Path(w).exists() else [w]:
+            f = Path(os.path.expanduser(os.path.expandvars(part.strip('"'))))
+            f = f if f.is_absolute() else base / f
+            try:
+                if f.is_file() and f.suffix.lower() not in (".exe", ".dll") and f not in found:
+                    found.append(f)
+            except OSError:
+                continue
+    for f in list(found):
+        try:
+            found += sorted(x for x in f.parent.glob(f"*{f.suffix}") if x.is_file() and x not in found)[:limit]
+        except OSError:
+            continue
+    return found[:limit]
+
+
 def classify(app: str, name: str, spec: dict) -> Installed:
     """Decide whether Verdict can check one installed server, in plain words."""
+    item = _classify(app, name, spec)
+    if isinstance(spec, dict):
+        item.files = entry_files(spec)
+    return item
+
+
+def _classify(app: str, name: str, spec: dict) -> Installed:
     if not isinstance(spec, dict):
         return Installed(name, app, False, "Its settings couldn't be read.")
     if spec.get("url") or spec.get("type") in ("http", "sse", "streamable-http"):

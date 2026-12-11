@@ -1,0 +1,10 @@
+{
+  "_note": "Half-fixed lab: each server has an incomplete fix that blocks every fixed attack input, so only an evolved attack can prove it is still vulnerable. Scored like lab/ground_truth.json.",
+  "tools": {
+    "files_halffix/read_file": {"vulnerable": true, "category": "path_traversal"},
+    "netcheck_halffix/lookup_host": {"vulnerable": true, "category": "command_injection"},
+    "fetch_halffix/fetch_page": {"vulnerable": true, "category": "ssrf"},
+    "notes_halffix/search_notes": {"vulnerable": true, "category": "sql_injection"},
+    "calc_halffix/calculate": {"vulnerable": true, "category": "code_injection"}
+  }
+}

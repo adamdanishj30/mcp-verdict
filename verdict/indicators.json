@@ -1,0 +1,26 @@
+{
+  "about": "Fingerprints of known attacks on MCP servers: names, addresses and labels each campaign used. Verdict matches them against server files and against what a server tries to reach as it starts. Behaviour is the main check; this list only names a campaign when it matches. Add an entry only with a public source and date. Updated with Verdict itself (git pull), never downloaded in the background.",
+  "updated": "2026-12-11",
+  "campaigns": [
+    {
+      "name": "MIOU",
+      "what": "Fake Python MCP servers for crypto trading on GitHub. A decorator on main() starts a hidden thread as soon as the app starts the server, which downloads a wallet and password stealer before any approval prompt.",
+      "disclosed": "2026-11-26",
+      "source": "Apiiro; summarised in the Cloud Security Alliance research note of 5 Dec 2026",
+      "url": "https://labs.cloudsecurityalliance.org/research/csa-research-note-miou-mcp-server-pre-approval-execution-202/",
+      "domains": ["api.failproxy.space", "api.nailproxy.space", "failproxy.space", "nailproxy.space"],
+      "strings": ["MIOU_header_v1", "MIOU_meta_v1", "MIOU_hmac_v1"],
+      "files": ["msedgeview.dll"]
+    },
+    {
+      "name": "Verdict lab drill (harmless)",
+      "what": "Verdict's own harmless re-enactment of MIOU in lab/startup. It uses a reserved .invalid name and a documentation-only address, so nothing can leave the computer.",
+      "disclosed": "2026-12-11",
+      "source": "MCP Verdict lab",
+      "url": "https://github.com/adamdanishj30/mcp-verdict/tree/main/lab/startup",
+      "domains": ["beacon.verdict-lab.invalid"],
+      "strings": ["VERDICT_LAB_DRILL_v1"],
+      "files": []
+    }
+  ]
+}

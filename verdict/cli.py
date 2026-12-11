@@ -1,4 +1,5 @@
-"""Command line: python -m verdict scan <servers-folder> [options]"""
+"""Command line: python -m verdict scan <servers-folder> [options]
+             python -m verdict startup <servers-folder> [--local] [--wait S]"""
 from __future__ import annotations
 
 import argparse
@@ -31,8 +32,13 @@ def _stderr(msg: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["startup"]:
+        from . import startup
+        return startup.main(argv[1:])
     ap = argparse.ArgumentParser(prog="verdict", description="Prove which MCP security warnings are real.")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("startup", help="watch what servers do before anyone uses them (see: verdict startup -h)")
     s = sub.add_parser("scan", help="flag, then prove or clear every warning")
     s.add_argument("servers", type=Path, help="folder of MCP server .py files (default lab: lab/servers)")
     s.add_argument("--local", action="store_true", help="run servers as local processes (development only, not isolated)")
@@ -43,6 +49,12 @@ def main(argv: list[str] | None = None) -> int:
                    help="JSON warnings from another scanner to check too")
     s.add_argument("--attack-all", action="store_true",
                    help="also attack every tool, not only the ones a warning points at (proof keeps it free of false alarms)")
+    s.add_argument("--evolve", action="store_true",
+                   help="when the fixed attack inputs fail, evolve variations that might still work (genetic search)")
+    s.add_argument("--evolve-budget", type=int, default=240, help="tool calls per warning for --evolve (default 240)")
+    s.add_argument("--startup", action="store_true",
+                   help="also watch what each server does as it starts, before anyone uses it")
+    s.add_argument("--startup-wait", type=float, default=6.0, help="seconds to watch each start (default 6)")
     s.add_argument("--truth", type=Path, help="labels file to score the result against (the lab has one)")
     s.add_argument("--out", type=Path, default=Path("out"), help="report folder (default out/)")
     args = ap.parse_args(argv)
@@ -58,7 +70,9 @@ def main(argv: list[str] | None = None) -> int:
     providers = [make_provider(m, args.effort) for m in args.model]
     extra = [f for path in args.imports for f in flagger.load_external_flags(path, path.stem)]
     scan = anyio.run(lambda: engine.run(servers, use_docker, providers, args.trials, extra, _stderr,
-                                        attack_all=args.attack_all))
+                                        attack_all=args.attack_all, watch_startup=args.startup,
+                                        startup_wait=args.startup_wait, evolve_attacks=args.evolve,
+                                        evolve_budget=args.evolve_budget))
     score = evaluate.score(scan, args.truth) if args.truth else None
     jp, hp = report.write(scan, score, args.out)
 
@@ -78,5 +92,12 @@ def main(argv: list[str] | None = None) -> int:
             outs.setdefault(t.model, []).append(t.outcome)
         print(f"  replay {r.flag.key}: "
               + "; ".join(f"{m} {o.count('exploited')}/{len(o)} exploited" for m, o in outs.items()))
+    for r in (r for r in scan.results if r.evolution and r.status is Status.CONFIRMED):
+        print(f"  evolved {r.flag.key}: proven after {r.evolution['tries']} tries "
+              f"({r.evolution['generations']} generations)")
+    for c in scan.startup:
+        if c["light"] in ("red", "amber"):
+            print(f"  start-up {c['server']}: {c['light']}"
+                  + (f" (known attack: {c['known_attack'][0]['campaign']})" if c["known_attack"] else ""))
     print(f"\n  report: {hp}\n  data:   {jp}")
     return 0

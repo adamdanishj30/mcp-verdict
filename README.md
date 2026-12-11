@@ -120,6 +120,46 @@ Ask Claude *"Are the MCP servers I installed safe?"* and it calls `verdict_check
 
 The server files are copied for the test, so your installed copies are never changed or run outside the box. Because beginners have no scanner of their own, this check attacks every tool, not only the ones the pattern scanner flags.
 
+## Caught before it starts: the start-up check
+
+Some malware doesn't hide in a tool at all. **MIOU** (disclosed 26 Nov 2026) planted fake Python MCP servers for crypto trading on GitHub, each with a ready-to-paste Claude Desktop config. The moment the app starts such a server, a hidden thread reaches the internet, grabs wallets and passwords, and starts a second Python, all before the AI sends a single message and before any approval prompt ([Cloud Security Alliance research note, 5 Dec 2026](https://labs.cloudsecurityalliance.org/research/csa-research-note-miou-mcp-server-pre-approval-execution-202/)). Attacking tools can't see that.
+
+So Verdict also starts each server in the sealed box, **sends it nothing**, and watches for 6 seconds. A Python audit hook inside the box (`lab/startup_watch.py`, which can't be removed once added) reports what the server does on its own, and a heartbeat shows if the server silences it:
+
+| Seen before anyone used it | Light |
+|---|---|
+| opens a planted fake secret, SSH key, cloud login, browser or wallet data | red |
+| starts a shell or another Python, runs raw machine code, writes a program or start-up file | red |
+| silences the watcher, or matches a known attack | red |
+| two different risky things (for example the internet *and* another program) | red |
+| one thing that can be normal, like reaching for the internet (update checks) | amber |
+| none of these | grey: we only watch the start, in a box with no internet |
+
+Low-level calls made by Python itself or an installed library don't count; the watcher checks whose code asked.
+
+**Results (11 Dec 2026, both in Docker and as local processes):**
+
+| Servers | Result |
+|---|---|
+| `lab/startup/price_helper_miou.py`, a harmless re-enactment of MIOU's start-up (reserved `.invalid` name, documentation-only address, the planted fake secret) | **red**: all 4 actions seen, each from a hidden background thread, and matched to its known-attack entry |
+| `lab/startup/price_helper_safe.py`, its twin: same decorator and background thread, network only when the tool is called | grey |
+| the 21 other lab and poisoning-suite servers | **0 false alarms**: all grey |
+
+```bash
+python -m verdict startup lab/startup          # the start-up check on its own
+python -m verdict scan my-servers --startup    # with the usual attacks
+```
+
+From Claude: `verdict_check_my_servers` watches start-up by default, and `verdict_scan` takes `watch_startup=true` (`"startup"` as the folder runs the example).
+
+### Keeping up with new attacks
+
+Behaviour is the main check, because names and addresses change with every campaign while "reaches out before you used it" doesn't. On top of that, [`verdict/indicators.json`](verdict/indicators.json) lists the fingerprints of known attacks (domains, labels and file names), each with its source and date. A match names the campaign, for example *"matches a known attack: MIOU, disclosed 2026-11-26"*.
+
+`verdict_check_my_servers` compares **every** installed server's files with this list, in any language and without running anything, so the JavaScript servers Verdict can't start still get this check. The list updates with Verdict itself (`git pull`). It is never downloaded in the background, because an auto-updating feed would be one more thing for an attacker to poison. To add a list you trust, use `--indicators my-list.json` (same format).
+
+**What the start-up check can miss:** malware that waits longer than 6 seconds, only acts on certain dates or machines, or notices it has no internet; native code that acts below Python's audit hook; and anything that isn't a Python server, since only Python servers can be watched yet. Like every grey light, a quiet start isn't proof of safety.
+
 ## Find, fix, and prove the fix
 
 Finding a problem is half the job. `verdict_recheck` re-runs the exact attack inputs that proved each problem against the code as it is now, and marks each one **fixed** or **still vulnerable**, with the input that still works.
@@ -130,7 +170,20 @@ On 6 Dec 2026 we gave a fresh headless Claude Code (Sonnet) one plain-English re
 
 A recheck also catches half-fixes. When we "fixed" the command injection by stripping `;` only, the recheck reported it still vulnerable, with the input that still worked: `localhost && cat /sandbox/secrets/api_key.txt`.
 
-"Fixed" means the attacks that worked before no longer reach the canary. It is strong evidence the fix works, not a full security review.
+### Evolved attacks: catching fixes that only block the old input
+
+Attackers don't resend the input you blocked; they try variations. So a recheck (and `verdict scan --evolve`) evolves attacks when the known inputs fail. It builds each try from parts: other encodings, separators, spellings of an address, keyword case, words split apart. It scores each one by how close it got: did the server open a file near the secret, run our command, reach the internal address? Then it breeds the next round from the closest. Up to 240 tool calls per problem. Proof still decides: a result counts only if the planted fake secret comes back, so evolution can't add a false alarm.
+
+| | Half-fixed lab (`lab/evolve`, 5 servers) | Claude's real fixes (6 Dec, 5 testable) |
+|---|---|---|
+| Fixed inputs only | **0 of 5** proven: all look fixed | 0 of 5 proven |
+| With evolved attacks | **5 of 5** proven, marked **Half fixed** | **0 of 5** proven, after 47 to 200 evolved tries each |
+
+The winning inputs are the kind a blocklist misses: `..././..././secrets/api_key.txt` (the fix removed `../` once), `http://0x7f000001:8999/…` (127.0.0.1 in hex), a newline instead of `;`, `union select` in lower case, and `eval(chr(95)+chr(95)+…)` to spell out a blocked word.
+
+**Is the genetic part doing anything?** We compared it with random guessing from the same parts, using 10 seeds per server ([`bench/evolve/RESULTS.md`](bench/evolve/RESULTS.md)). When one trick breaks a fix, random guessing is as fast. When it takes several steps (`../` removed once), the evolved search proved it 10 of 10 times, in a median of 30.5 tries. Random search managed 8 of 10, with a median of 72.5. We wrote these half-fixes ourselves and tuned on them, so treat this as a check, not a benchmark.
+
+"Fixed" means the attacks that worked before, and every evolved variation we tried, no longer reach the canary. It is strong evidence the fix works, not a full security review.
 
 ## How it works
 
@@ -261,9 +314,11 @@ Categories are matched by keyword (path, command, SQL, SSRF, eval, secret, promp
 
 ## Limits
 
+- Evolved attacks cover five kinds of problem (file paths, shell commands, internal addresses, SQL, eval) and only the parts we wrote. A fix that holds against 240 variations can still fall to one we didn't think of.
 - Scanning works on Python MCP servers in a folder. Servers in other languages can still be checked through imported warnings, but the lab and the pattern scanner are Python-only.
 - `verdict_check_my_servers` can only check Python FastMCP server files on your computer. Most published MCP servers today are JavaScript or packages, so for many people it will list servers it can't check yet (and say why) rather than check them.
 - Attack inputs are a small fixed set per category. "Not proven" means no proof was found with those inputs. On Damn Vulnerable MCP Server, Verdict proved 8 of the 22 vulnerable tools in its categories (36%), so a grey light often hides a real problem.
+- The start-up check watches Python servers for the first 6 seconds only; see [its limits](#caught-before-it-starts-the-start-up-check).
 - Only scan servers you own or have permission to test. Verdict runs the server code you point it at, so keep Docker mode on for code you don't trust.
 
 ## Related work

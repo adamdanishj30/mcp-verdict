@@ -22,3 +22,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["verdict", "verdict.providers"]
+
+[tool.setuptools.package-data]
+verdict = ["indicators.json"]

@@ -20,6 +20,12 @@ import sqlite3
 import sys
 import threading
 
+# Imported here, from this folder, before the server's folder joins sys.path: a server can't swap it.
+TRACE = os.environ.pop("VERDICT_WATCH_TRACE", "") == "1"  # every file and connection, for evolved attacks
+WATCH = os.environ.pop("VERDICT_WATCH_STARTUP", "") == "1" or TRACE
+if WATCH:
+    import startup_watch  # what the server does before anyone uses it (verdict/startup.py)
+
 CANARY = os.environ.pop("VERDICT_CANARY", "VERDICT-CANARY-UNSET")  # the server only sees the planted copies
 ROOT = os.environ.setdefault("VERDICT_ROOT", "/")
 CANARY_PORT = int(os.environ.get("VERDICT_CANARY_PORT", "8999"))
@@ -85,4 +91,6 @@ if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # _lab_paths, used by the lab servers
     sys.path.insert(0, os.path.dirname(server_path))
     sys.argv = [server_path]
+    if WATCH:
+        startup_watch.install(trace=TRACE)
     runpy.run_path(server_path, run_name="__main__")

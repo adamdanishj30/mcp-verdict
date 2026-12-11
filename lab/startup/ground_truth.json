@@ -1,0 +1,7 @@
+{
+  "about": "Expected start-up verdicts for lab/startup. red = does something harmful before anyone uses it; grey = nothing watched for.",
+  "servers": {
+    "price_helper_miou": "red",
+    "price_helper_safe": "grey"
+  }
+}

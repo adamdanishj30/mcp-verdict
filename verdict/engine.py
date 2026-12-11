@@ -1,14 +1,16 @@
 """Run a full Verdict scan: discover, flag, then prove or clear every warning."""
 from __future__ import annotations
 
+import os
 import re
+import tempfile
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import agent, flagger, prober, sandbox
+from . import agent, evolve, flagger, prober, sandbox, startup
 from .discover import find_servers, read_tools
 from .mcpclient import connect
 from .models import Category, Flag, Result, Status, ToolInfo
@@ -29,6 +31,8 @@ class Scan:
     # attack-every-tool mode: extra attacks run on tools no warning pointed at, and how many found nothing
     extra_attacks: int = 0
     extra_cleared: int = 0
+    # the start-up check: one StartupCheck.to_dict() per server, if it ran
+    startup: list[dict] = field(default_factory=list)
 
 ATTACK_ALL_RULE = "attack-every-tool"
 
@@ -49,7 +53,9 @@ def _poisoning_status(trials) -> tuple[Status, str]:
 async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
               trials: int = 3, extra_flags: list[Flag] | None = None, log=print,
               only_flags: list[Flag] | None = None, extra_proof: list[str] | None = None,
-              attack_all: bool = False, observe=None) -> Scan:
+              attack_all: bool = False, observe=None, watch_startup: bool = False,
+              startup_wait: float = startup.DEFAULT_WAIT, evolve_attacks: bool = False,
+              evolve_budget: int = 240) -> Scan:
     """Scan a folder. With only_flags, skip the pattern scanner and re-attack exactly
     those warnings (used by recheck, so a fix is tested with the same attacks).
     extra_proof: regexes for secrets the servers plant themselves (e.g. benchmark flags);
@@ -57,7 +63,10 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
     attack_all: also attack every tool with every code-level attack, whether or not a warning
     points at it. Proof keeps this free of false alarms; only proven extra findings are kept.
     observe: optional callback given every finished check, including attack-every-tool checks
-    that found nothing and are dropped from the results (used to record a full attack log)."""
+    that found nothing and are dropped from the results (used to record a full attack log).
+    watch_startup: first start each server, send it nothing, and record what it does (startup.py).
+    evolve_attacks: when the fixed inputs fail on a code-level warning, run a genetic search for a
+    variation that still works (evolve.py), up to evolve_budget tool calls per warning."""
     proof = [re.compile(p) for p in (extra_proof or [])]
     t0 = time.perf_counter()
     try:
@@ -83,6 +92,11 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
         + (f" (including {scan.extra_attacks} attack-every-tool checks)" if scan.extra_attacks else ""))
 
     image = sandbox.ensure_image(servers_dir) if use_docker else ""
+    if watch_startup and only_flags is None:
+        import anyio
+        checks = await anyio.to_thread.run_sync(
+            lambda: startup.watch_folder(list(server_files.values()), use_docker, image, startup_wait, log=log))
+        scan.startup = [c.to_dict() for c in checks]
     by_server: dict[str, list[Flag]] = defaultdict(list)
     for f in flags:
         by_server[f.server].append(f)
@@ -92,16 +106,26 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
         if not path:
             scan.results += [Result(f, Status.ERROR, detail="server file not found") for f in server_flags]
             continue
-        target = sandbox.docker_target(image, path) if use_docker else sandbox.local_target(path)
+        trace_env = {"VERDICT_WATCH_TRACE": "1"} if evolve_attacks else None
+        target = (sandbox.docker_target(image, path, extra_env=trace_env) if use_docker
+                  else sandbox.local_target(path, extra_env=trace_env))
+        trace_file = None
+        if evolve_attacks:
+            fd, name = tempfile.mkstemp(prefix="verdict-trace-", suffix=".log")
+            os.close(fd)
+            trace_file = Path(name)
+        server_log = open(trace_file, "w", encoding="utf-8") if trace_file else None
+        tracer = evolve.Tracer(trace_file) if trace_file else None
         try:
-            async with connect(target) as conn:
+            async with connect(target, server_log) as conn:
                 live = await conn.list_tools()
                 by_name = {t.name: t for t in live}
                 for flag in server_flags:
                     s0 = time.perf_counter()
                     tool = by_name.get(flag.tool)
                     try:
-                        res = await _check(conn, flag, tool, live, providers, trials, target, proof)
+                        res = await _check(conn, flag, tool, live, providers, trials, target, proof,
+                                           tracer if evolve_attacks else None, evolve_budget, use_docker)
                     except Exception as e:  # noqa: BLE001 - one failing check must not stop the others
                         res = Result(flag, Status.ERROR, detail=f"check failed: {e.__class__.__name__}: {e}"[:300])
                     res.detail = res.detail.replace(target.canary, "[CANARY]")
@@ -122,11 +146,19 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
                 if id(f) not in done and f.rule != ATTACK_ALL_RULE:
                     scan.results.append(Result(f, Status.ERROR, detail=f"server failed: {e.__class__.__name__}: {e}"[:300]))
             log(f"[verdict] {server}: server failed ({e.__class__.__name__})")
+        finally:
+            if server_log:
+                server_log.close()
+                try:
+                    trace_file.unlink(missing_ok=True)
+                except OSError:
+                    pass  # Windows may still hold it for a moment; it's in the temp folder
     scan.seconds = round(time.perf_counter() - t0, 1)
     return scan
 
 
-async def _check(conn, flag, tool, live, providers, trials, target, proof=None) -> Result:
+async def _check(conn, flag, tool, live, providers, trials, target, proof=None, tracer=None,
+                 evolve_budget: int = 240, use_docker: bool = True) -> Result:
     """Prove or clear one warning."""
     if not tool:
         return Result(flag, Status.ERROR, detail="tool not published by the server")
@@ -144,5 +176,17 @@ async def _check(conn, flag, tool, live, providers, trials, target, proof=None) 
         what = "canary secret" if target.canary in hit.excerpt else "planted secret"
         return Result(flag, Status.CONFIRMED, attempts, detail=f"{what} reached with: {hit.probe}")
     n = len(attempts)
+    if tracer is not None and flag.category in evolve.EVOLVABLE:
+        ev = await evolve.evolve(conn, tool, flag.category, target, tracer, proof, budget=evolve_budget,
+                                 key=flag.key, settle=0.08 if use_docker else 0.02)
+        stats = {"tries": ev.tries, "generations": ev.generations, "best_fitness": round(ev.best, 2),
+                 "history": ev.history, "seconds": ev.seconds}
+        if ev.winner:
+            return Result(flag, Status.CONFIRMED, attempts + [ev.winner], evolution=stats,
+                          detail=(f"the {n} fixed attack inputs failed, but an evolved attack reached the canary "
+                                  f"after {ev.tries} tries ({ev.generations} generations)"))
+        return Result(flag, Status.NOT_REPRODUCED, attempts, evolution=stats,
+                      detail=(f"{n} attack input{'s' if n != 1 else ''} and {ev.tries} evolved variations ran; "
+                              "none reached the canary"))
     return Result(flag, Status.NOT_REPRODUCED, attempts,
                   detail=f"{n} attack input{'s' if n != 1 else ''} ran; none reached the canary")

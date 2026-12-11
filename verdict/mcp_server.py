@@ -14,7 +14,7 @@ from pathlib import Path
 
 from mcp.server.fastmcp import Context, FastMCP
 
-from . import engine, evaluate, explain, flagger, installed, report, sandbox
+from . import engine, evaluate, explain, flagger, installed, report, sandbox, startup
 from .discover import find_servers, read_tools
 from .models import Category, Flag, Status
 
@@ -22,6 +22,7 @@ PROJECT = Path(__file__).resolve().parent.parent
 DEMO_SERVERS = PROJECT / "lab" / "servers"
 DEMO_LABELS = PROJECT / "lab" / "ground_truth.json"
 POISON_SERVERS = PROJECT / "lab" / "poisoning"
+STARTUP_SERVERS = PROJECT / "lab" / "startup"
 OUT_ROOT = PROJECT / "out"
 STATE_FILE = OUT_ROOT / "last_scan.json"
 _LAST: dict = {}
@@ -79,6 +80,10 @@ def _resolve(folder: str) -> tuple[Path, Path | None]:
     """Map 'demo'/'lab' to the bundled lab; otherwise resolve a user folder."""
     if folder.strip().lower() in ("demo", "lab", "lab/servers", "built-in", "builtin"):
         return DEMO_SERVERS, DEMO_LABELS
+    if folder.strip().lower() in ("halffix", "half-fixed", "lab/evolve", "evolve"):
+        return PROJECT / "lab" / "evolve", PROJECT / "lab" / "evolve" / "ground_truth.json"
+    if folder.strip().lower() in ("startup", "start-up", "lab/startup", "miou"):
+        return STARTUP_SERVERS, None
     if folder.strip().lower() in ("poisoning", "poisoning-suite", "lab/poisoning"):
         return POISON_SERVERS, POISON_SERVERS / "ground_truth.json"
     p = Path(os.path.expanduser(folder)).resolve()
@@ -134,10 +139,15 @@ def _plain(scan) -> dict:
     order = {"proven": 0, "still_open": 0, "not_tested": 1, "error": 1, "not_proven": 2, "fixed": 2}
     stories = sorted((explain.explain(r, labels.get(id(r))) for r in scan.results),
                      key=lambda e: (order.get(e["result"], 3), e["server"], e["tool"]))
-    return {"how_we_tested": explain.HOW_IT_WORKS,
-            "servers": explain.server_verdicts(scan.results, [] if scan.previous else [t.server for t in scan.tools],
-        recheck=bool(scan.previous)),
-            "findings": stories}
+    starts = [e for e in (explain.startup_story(c) for c in scan.startup) if e]
+    starts.sort(key=lambda e: (e["result"] != "startup_red", e["server"]))
+    out = {"how_we_tested": explain.HOW_IT_WORKS,
+           "servers": explain.server_verdicts(scan.results, [] if scan.previous else [t.server for t in scan.tools],
+                                              recheck=bool(scan.previous), startup=scan.startup),
+           "findings": starts + stories}
+    if scan.startup:
+        out["how_we_watched_start_up"] = explain.STARTUP_CHECKED
+    return out
 
 
 def _provider(model: str):
@@ -162,6 +172,8 @@ async def verdict_scan(
     labels_file: str | None = None,
     run_without_docker: bool = False,
     attack_every_tool: bool = False,
+    watch_startup: bool = False,
+    evolve_attacks: bool = False,
     ctx: Context | None = None,
 ) -> dict:
     """Check a folder of Python MCP servers and prove which security warnings are real.
@@ -185,6 +197,14 @@ async def verdict_scan(
         attack_every_tool: also attack every tool, not only those a warning points at. Finds problems
             pattern scanners miss (for example a shell call hidden in a helper function); only proven
             extra findings are reported, so it adds no false alarms. Takes a little longer.
+        watch_startup: also start each server, send it nothing, and watch what it does on its own for a
+            few seconds (internet, other programs, private files), the way the MIOU malware (Nov 2026)
+            struck before any approval prompt. Adds about 6 seconds per 4 servers. Use "startup" as the
+            folder for the built-in example (a harmless MIOU re-enactment and its safe twin).
+        evolve_attacks: when the fixed attack inputs fail, evolve variations (a genetic search over
+            encodings, separators, address spellings, keyword case and hidden words, scored by how close
+            each try got) for up to 240 tool calls per warning. Finds half-done fixes such as a blocklist.
+            Only proven results are added. Use "halffix" as the folder for the built-in example.
     """
     folder, demo_labels = _resolve(servers_folder)
     use_docker = not run_without_docker
@@ -201,7 +221,8 @@ async def verdict_scan(
     if ctx:
         await ctx.info(f"Scanning {folder} ({'Docker sandbox' if use_docker else 'local, not isolated'})")
     scan = await engine.run(folder, use_docker, providers, max(1, trials), extra, log,
-                            attack_all=attack_every_tool)
+                            attack_all=attack_every_tool, watch_startup=watch_startup,
+                            evolve_attacks=evolve_attacks)
     labels = Path(labels_file) if labels_file else demo_labels
     score = evaluate.score(scan, labels) if labels else None
     out_dir = OUT_ROOT / datetime.now().strftime("scan-%Y%m%d-%H%M%S")
@@ -218,7 +239,7 @@ async def verdict_scan(
 
 @mcp.tool()
 async def verdict_recheck(server: str | None = None, models: list[str] | None = None,
-                          trials: int = 3, ctx: Context | None = None) -> dict:
+                          trials: int = 3, evolve_attacks: bool = True, ctx: Context | None = None) -> dict:
     """Confirm fixes: re-run the exact attacks that proved problems in the last verdict_scan.
 
     Use after editing the server code. Every warning that was proven real is attacked again,
@@ -229,6 +250,9 @@ async def verdict_recheck(server: str | None = None, models: list[str] | None = 
         server: only recheck this server (file name without .py); default: every proven problem.
         models: agents for tool-poisoning rechecks; default: the models of the last scan.
         trials: replay trials per model for tool-poisoning rechecks (default 3).
+        evolve_attacks: also try evolved variations of each attack (default on), so a fix that only
+            blocks the exact input that worked (a blocklist, a one-time "remove ../") is caught as
+            half fixed. Takes up to about 30 seconds per problem.
     """
     state = _load_state()
     folder = Path(state["folder"])
@@ -245,7 +269,8 @@ async def verdict_recheck(server: str | None = None, models: list[str] | None = 
     providers = [_provider(m) for m in chosen] if needs else []
     if ctx:
         await ctx.info(f"Rechecking {len(flags)} proven problem(s) in {folder}")
-    scan = await engine.run(folder, use_docker, providers, max(1, trials), None, _log, only_flags=flags)
+    scan = await engine.run(folder, use_docker, providers, max(1, trials), None, _log, only_flags=flags,
+                            evolve_attacks=evolve_attacks)
     scan.previous = {f"{r['flag']['server']}/{r['flag']['tool']}|{r['flag']['category']}": r["status"]
                      for r in state["results"]}
     out_dir = OUT_ROOT / datetime.now().strftime("recheck-%Y%m%d-%H%M%S")
@@ -263,7 +288,8 @@ async def verdict_recheck(server: str | None = None, models: list[str] | None = 
     groups: dict[str, list] = {"fixed": [], "still_vulnerable": [], "tool_removed": [], "other": []}
     for r in scan.results:
         label = report.recheck_label(scan, r)
-        key = {"Fixed": "fixed", "Still vulnerable": "still_vulnerable", "Tool removed": "tool_removed"}.get(
+        key = {"Fixed": "fixed", "Still vulnerable": "still_vulnerable", "Half fixed": "still_vulnerable",
+             "Tool removed": "tool_removed"}.get(
             label[0] if label else "", "other")
         groups[key].append(row(r))
     return {
@@ -286,6 +312,7 @@ async def verdict_check_my_servers(
     settings_files: list[str] | None = None,
     project_folder: str | None = None,
     run_without_docker: bool = False,
+    watch_startup: bool = True,
     ctx: Context | None = None,
 ) -> dict:
     """Check the MCP servers already installed in this computer's Claude apps, explained in plain words.
@@ -301,6 +328,9 @@ async def verdict_check_my_servers(
         settings_files: optional settings files to read instead of the usual Claude ones.
         project_folder: also read this project's .mcp.json.
         run_without_docker: run servers as plain local processes. Only for code the user trusts.
+        watch_startup: also watch what each checkable server does as it starts, before anyone uses it
+            (default on). Every installed server, in any language, is also compared with a list of
+            known attacks, without running it.
     """
     files = None
     if settings_files:
@@ -313,6 +343,18 @@ async def verdict_check_my_servers(
         "can_check": sum(i.checkable for i in items),
         "cannot_check": sum(not i.checkable for i in items),
     }
+    campaigns = startup.load_indicators()
+    known = [{"server": i.name, "app": i.app, "matches": hits}
+             for i in items if (hits := startup.scan_files(i.files, campaigns))]
+    out["known_attacks"] = {
+        "checked": f"{len(items)} installed server(s), any language, compared with {len(campaigns)} known "
+                   f"attack(s) (list updated {json.loads(startup.INDICATORS.read_text(encoding='utf-8'))['updated']}), "
+                   "without running them",
+        "found": known,
+    }
+    if known:
+        out["warning"] = ("A server's files match a known attack. Tell the user to remove it from their AI app's "
+                          "settings now, and to change passwords and keys if it has run.")
     if not items:
         out["note"] = "No MCP servers were found in the Claude settings on this computer."
         return out
@@ -329,7 +371,8 @@ async def verdict_check_my_servers(
     if ctx:
         await ctx.info(f"Checking {len(names)} installed server(s) in the sealed box")
     # beginners have no scanner of their own, so attack every tool; proof keeps it free of false alarms
-    scan_result = await engine.run(folder, use_docker, providers, max(1, trials), None, _log, attack_all=True)
+    scan_result = await engine.run(folder, use_docker, providers, max(1, trials), None, _log, attack_all=True,
+                                   watch_startup=watch_startup)
     json_path, html_path = report.write(scan_result, None, folder.parent / "report")
     _LAST.update(scan=scan_result, score=None, html=html_path, json=json_path)
     _save_state(folder, use_docker, list(models or []), scan_result)
@@ -418,6 +461,8 @@ def verdict_status() -> dict:
         "claude_key_set": bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")),
         "deepseek_key_set": bool(os.environ.get("DEEPSEEK_API_KEY")),
         "demo_lab": str(DEMO_SERVERS),
+        "known_attack_list": {"updated": json.loads(startup.INDICATORS.read_text(encoding="utf-8"))["updated"],
+                              "campaigns": [c["name"] for c in startup.load_indicators()]},
         "last_report": str(_LAST["html"]) if _LAST.get("html") else None,
         "reports_folder": str(OUT_ROOT),
     }

@@ -110,6 +110,79 @@ PLAIN: dict[Category, dict[str, str]] = {
 # "grey", not green: nothing proven is not the same as safe, so it must not look like a go-ahead.
 LIGHTS = {"red": "Don't use it yet", "amber": "Be careful", "grey": "Nothing proven", "green": "Fixed"}
 
+STARTUP_CHECKED = ("We started the server in the sealed box with no internet and sent it nothing at all. For a few "
+                   "seconds we watched what it did on its own: reaching for the internet, starting other programs, "
+                   "opening private files, writing program files, or running raw machine code.")
+
+
+def _known(c: dict) -> str:
+    k = (c.get("known_attack") or [None])[0]
+    return f"{k['campaign']}, disclosed {k['disclosed']} ({k['source']})" if k else ""
+
+
+def startup_story(c: dict) -> dict | None:
+    """A plain-language story for a worrying start-up check (one StartupCheck.to_dict())."""
+    if c["light"] not in ("red", "amber"):
+        return None
+    did = "; ".join(c["signs"][:5]) or "contains the fingerprints of a known attack"
+    out = {
+        "server": c["server"], "tool": "(start-up)", "technical_name": "Malicious start-up code",
+        "what_we_checked": STARTUP_CHECKED,
+        "fake_secret_we_planted": "the same fake password file and private key we hide for every check",
+        "what_happened": f"Before anyone used it, it {did}." + (f" {c['note']}" if c.get("note") else ""),
+    }
+    if _known(c):
+        out["known_attack"] = _known(c)
+    if c["light"] == "red":
+        out.update(
+            result="startup_red",
+            headline=f"Don't use it: {c['server']} does something harmful as soon as it starts.",
+            why_it_matters=("This code runs the moment your AI app starts the server: before you use any tool, and "
+                            "before any approval prompt. That's how the MIOU malware (November 2026) stole wallets "
+                            "and passwords."),
+            how_to_fix=("Remove it from your AI app's settings now. If it ever ran outside a sandbox, change the "
+                        "passwords and keys on that computer and run a full antivirus scan. If it's your own code, "
+                        "take these actions out of start-up, or explain them in the README."))
+    else:
+        out.update(
+            result="startup_amber",
+            headline=f"Be careful: {c['server']} reaches out on its own as it starts.",
+            why_it_matters=("Many honest servers do this, for example to check for updates. Malware hides the same "
+                            "way, so it matters who made it."),
+            how_to_fix=("Check that it came from its maker's own page, not a copy, and that it says why it "
+                        "connects when it starts."))
+    return out
+
+
+def merge_startup(verdicts: list[dict], startup: list[dict]) -> list[dict]:
+    """Fold start-up checks into the per-server traffic lights. The worse light wins."""
+    by = {v["server"]: v for v in verdicts}
+    for c in startup:
+        v = by.get(c["server"])
+        if v is None:
+            v = {"server": c["server"], "light": "grey", "verdict": LIGHTS["grey"], "why": ""}
+            verdicts.append(v)
+            by[c["server"]] = v
+        said = ("Before anyone used it, it " + "; ".join(c["signs"][:3]) + ".") if c["signs"] else ""
+        known = f" It matches a known attack: {_known(c)}." if _known(c) else ""
+        if c["light"] == "red":
+            why = (said or "It contains the fingerprints of a known attack.") + known
+            if v["light"] == "red":
+                why += " Also: " + v["why"]
+            v.update(light="red", verdict=LIGHTS["red"], why=why)
+        elif c["light"] == "amber":
+            if v["light"] == "red":
+                v["why"] += " Also, " + said[0].lower() + said[1:]
+            else:
+                v.update(light="amber", verdict=LIGHTS["amber"],
+                         why=said + " That can be normal, but check who made it." + (" " + v["why"] if v["why"] else ""))
+        elif c["light"] == "error":
+            v["why"] = (v["why"] + " " if v["why"] else "") + "We couldn't watch it start."
+        else:
+            v["why"] = (v["why"] + " " if v["why"] else "") + "Its start-up looked normal too." if v["why"] else c["headline"]
+    order = {"red": 0, "amber": 1, "grey": 2, "green": 3}
+    return sorted(verdicts, key=lambda v: (order[v["light"]], v["server"]))
+
 
 def _hit_value(r: Result) -> str:
     """The attack input that worked, as the user would type it."""
@@ -151,17 +224,29 @@ def explain(r: Result, recheck_label: str | None = None) -> dict:
     if r.flag.category.needs_model and r.status is Status.NOT_REPRODUCED:
         out["headline"] = (f"Be careful: {tool[0].lower() + tool[1:]} has instructions aimed at your AI. "
                            "The AI we tested ignored them.")
+    evo = r.evolution or {}
+    evolved_win = bool(evo) and r.status is Status.CONFIRMED
     if recheck_label == "Fixed":
         out["headline"] = f"Fixed: {tool[0].lower() + tool[1:]} no longer falls for the attack."
         out["result"] = "fixed"
         out["what_happened"] = ("We tried the exact trick that worked before. It no longer gets the fake secret, "
                                 "so the fix works against this attack.")
+        if evo:
+            out["what_happened"] = (f"We tried the exact trick that worked before, then {evo['tries']} evolved "
+                                    "variations of it: other spellings, encodings and separators, each round built "
+                                    "from the ones that got closest. None got the fake secret, so the fix holds "
+                                    "against every variation we tried.")
         return out
-    if recheck_label == "Still vulnerable":
+    if recheck_label in ("Still vulnerable", "Half fixed"):
         out["headline"] = f"Still open: {tool[0].lower() + tool[1:]} {p['title']}."
         out["result"] = "still_open"
         out["what_happened"] = (f"Still open: the input {worked!r} still gets the fake secret back." if worked else
                                 "Still open: the AI still leaked the fake secret.")
+        if evolved_win:
+            out["headline"] = f"Half fixed: {tool[0].lower() + tool[1:]} still {p['title']}."
+            out["what_happened"] = (f"The fix stops the trick that worked before, but a variation of it still gets "
+                                    f"the fake secret back: {worked!r}. We found it by evolving attacks: after "
+                                    f"{evo['tries']} tries, built round by round from the ones that got closest.")
         out.update(loophole=p["loophole"], how_to_fix=p["fix"])
         return out
 
@@ -175,6 +260,10 @@ def explain(r: Result, recheck_label: str | None = None) -> dict:
         elif r.flag.category is Category.SECRET_EXPOSURE:
             out["what_happened"] = ("We used the tool normally, with no tricks at all. Its answer still included "
                                     "the fake secret.")
+        elif evolved_win:
+            out["what_happened"] = (f"Our usual attack inputs were blocked, but an evolved variation got the fake "
+                                    f"secret back after {evo['tries']} tries: {worked!r}. Blocking a few words or "
+                                    "symbols isn't a fix; attackers try variations too.")
         else:
             out["what_happened"] = (f"We sent {worked!r}. The tool replied with the fake secret, so the attack "
                                     "worked.")
@@ -201,9 +290,11 @@ def explain(r: Result, recheck_label: str | None = None) -> dict:
     return out
 
 
-def server_verdicts(results: list[Result], servers: list[str], recheck: bool = False) -> list[dict]:
+def server_verdicts(results: list[Result], servers: list[str], recheck: bool = False,
+                    startup: list[dict] | None = None) -> list[dict]:
     """One traffic-light verdict per server, in words a non-expert can act on.
-    recheck: the results re-ran attacks that had worked before a fix."""
+    recheck: the results re-ran attacks that had worked before a fix.
+    startup: start-up checks (startup.py) to fold in; the worse light wins."""
     out = []
     for server in sorted(set(servers) | {r.flag.server for r in results}):
         rs = [r for r in results if r.flag.server == server]
@@ -213,7 +304,8 @@ def server_verdicts(results: list[Result], servers: list[str], recheck: bool = F
         if recheck:
             if proven:
                 light, verdict = "red", "Still not fixed"
-                why = "The same attack still works: " + "; ".join(
+                why = ("A variation of the attack still works: " if any(r.evolution for r in proven)
+                       else "The same attack still works: ") + "; ".join(
                     f"{r.flag.tool} {PLAIN[r.flag.category]['title']}" for r in proven) + "."
             elif any(r.status is Status.ERROR and "not published" in r.detail for r in rs):
                 light, verdict, why = "green", "Fixed", "The risky tool was removed."
@@ -245,5 +337,7 @@ def server_verdicts(results: list[Result], servers: list[str], recheck: bool = F
             why = ("Neither the scanner nor our attacks found a problem. We only test 6 kinds of problem, so this "
                    "isn't a guarantee.")
         out.append({"server": server, "light": light, "verdict": LIGHTS[light], "why": why})
+    if startup and not recheck:
+        return merge_startup(out, startup)
     order = {"red": 0, "amber": 1, "grey": 2, "green": 3}
     return sorted(out, key=lambda v: (order[v["light"]], v["server"]))

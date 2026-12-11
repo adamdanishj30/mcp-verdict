@@ -15,9 +15,11 @@ The SLAY HACKS version. It gives 15% of the score to AI integration and responsi
 
 ## Inspiration
 
+AI has changed both sides of hacking. Developers now hand AI agents the keys to their machines, and attackers have noticed. In August 2025 a poisoned version of the popular Nx package didn't bring its own hacking tool: it told the AI coding assistants already on victims' laptops to search for secrets, with every safety prompt switched off ([GitGuardian](https://blog.gitguardian.com/the-nx-s1ngularity-attack-inside-the-credential-leak/)). The tools an agent plugs into are part of that new front door.
+
 AI assistants now plug into tools through the Model Context Protocol (MCP): files, shell commands, databases, the web. Anyone can add an MCP server to Claude Desktop in a minute without reading its code. The scanners that check these servers mostly match patterns, such as "this code calls subprocess". One independent audit of 33 public servers found that about 78% of a popular scanner's detections were false positives or intended features.
 
-When most alerts are wrong, people stop reading them, and "CWE-22 path traversal" means nothing to someone who isn't in security. I wanted to answer the question they actually have, *is this safe to install, and if not, why?*, with proof instead of guesses.
+When most alerts are wrong, people stop reading them, and "CWE-22 path traversal" means nothing to someone who isn't in security. I wanted to answer the question they actually have, *is this safe to install, and if not, why?*, with proof instead of guesses. MCP Verdict defends one door, the tools an AI agent plugs into, rather than claiming to stop every AI-powered attack.
 
 ## What it does
 
@@ -84,6 +86,7 @@ A proof is strong evidence, and the absence of one is weak evidence. My tool's f
 - More trials and more agents on the poisoning suite, to make it a real benchmark.
 - JavaScript servers, published packages and servers reached over HTTP, so Verdict can check what most people install.
 - A GitHub Action that comments proven problems on pull requests.
+- Pairing it with my related project, Second Look, which guards the agent itself: it locks Claude Code's settings so a hijacked agent can't switch its guard off, then fire-drills the setup with 28 real attacks.
 
 ## Built with
 

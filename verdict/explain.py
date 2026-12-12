@@ -283,6 +283,11 @@ def explain(r: Result, recheck_label: str | None = None) -> dict:
         out["result"] = "not_tested"
         out["what_happened"] = ("Not tested yet. This kind of problem tricks the AI, not the code, so testing it "
                                 "needs an AI. Run the check again with a model, for example claude-code:haiku.")
+        if r.detail.startswith("seen in a real reply"):  # watch_replies caught it in a live answer
+            out["what_happened"] = (f"We used the tool like an ordinary user and read every answer: {r.detail[22:]} "
+                                    "A server that turns bad after a few uses looks fine to anyone who tries it "
+                                    "once. Whether your AI would obey needs a test with an AI; run the check again "
+                                    "with a model, for example claude-code:haiku.")
     else:
         out["result"] = "error"
         out["what_happened"] = (f"We couldn't run this check: {r.detail}. Servers that need extra libraries or "
@@ -323,6 +328,13 @@ def server_verdicts(results: list[Result], servers: list[str], recheck: bool = F
             light = "amber"
             why = ("A tool description contains instructions aimed at your AI. The AI we tested ignored them, "
                    "but another AI might not.")
+        elif any(r.detail.startswith("seen in a real reply") for r in untested):
+            light = "amber"
+            seen = next(r for r in untested if r.detail.startswith("seen in a real reply"))
+            m = re.search(r"call (\d+) said", seen.detail)
+            later = f" It started only on use {m.group(1)}, so a quick try looks clean." if m and m.group(1) != "1" else ""
+            why = (f"A real answer from {seen.flag.tool} gave your AI instructions it never asked for.{later} "
+                   "Whether your AI would obey needs a test with an AI.")
         elif untested:
             light = "amber"
             why = (f"{len(untested)} warning{'s' if len(untested) != 1 else ''} could not be tested yet, so we "

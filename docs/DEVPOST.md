@@ -9,8 +9,9 @@ Copy each section into the matching Devpost field. The SLAY HACKS version is in 
 **Track:** AI, Agentic Systems, Cybersecurity, and Dev Tools
 
 **Links ("Try it out"):**
-- Code: https://github.com/adamdanishj30/mcp-verdict
 - Watch a real scan play back in 3D (no install): https://adamdanishj30.github.io/mcp-verdict/replay/
+- Try it in your browser (GitHub Codespaces; open it, then run `bash demo.sh`): https://codespaces.new/adamdanishj30/mcp-verdict?quickstart=1
+- Code: https://github.com/adamdanishj30/mcp-verdict
 - Demo video: (YouTube link, embedding on)
 
 ---
@@ -38,6 +39,7 @@ MCP Verdict takes the warnings for a set of MCP servers, from its own scanner or
 - **Fix and recheck.** After you or Claude change the code, `verdict_recheck` re-runs the exact attacks that worked and marks each problem fixed or still vulnerable.
 - **Plain English.** Each server gets a light: red *Don't use it yet*, amber *Be careful* or grey *Nothing proven*. There is no green "safe" light. Each proven problem reads as a short story: what we checked, the fake secret we hid, what happened, the loophole and how to fix it.
 - **Caught before it starts.** Some malware never touches a tool: MIOU (disclosed 26 Nov 2026) hid in fake MCP servers on GitHub and struck the moment the app started them, before any approval prompt. Verdict starts each server in the sealed box, sends it nothing, and watches what it does on its own: reaching the internet, starting another Python, opening private files. Its harmless MIOU re-enactment goes red, with all 4 actions caught; the 21 other lab servers raise 0 false alarms. A dated list of known attacks names the campaign when it matches, and checks installed servers in any language without running them.
+- **Servers that turn bad after a few uses.** The Deadbugz MCP server (Aug 2026) behaved for three uses, then its answers told agents to fetch SSH and cloud keys. When a tool's code holds text aimed at the AI, Verdict calls it six times like an ordinary user and quotes the answer that carries the instruction. Its harmless re-enactment is caught on call 4, and its safe twin raises no warning.
 - **Attacks that adapt, to catch fixes that don't.** A fix that only blocks the exact input that worked looks fixed to a replay. So Verdict evolves variations (encodings, separators, other spellings), scores each by how close it got, and breeds the next round from the best. On five half-fixed servers, the known inputs prove 0; evolved attacks prove all 5, while Claude's real fixes hold against 47–200 variations each. Against random guessing from the same parts, it matters on fixes that take several steps to break: 10/10 proven versus 8/10.
 - **It's an MCP server itself.** Add it to Claude and ask *"are the MCP servers I installed safe?"* or *"scan ./my-servers, fix what's proven, and recheck."*
 
@@ -113,5 +115,5 @@ python, mcp, fastmcp, docker, claude-code, anthropic, deepseek, httpx, anyio, ht
 2. [x] Turn on the 3D replay page: https://adamdanishj30.github.io/mcp-verdict/replay/ (done 8 Dec 2026).
 3. [ ] Upload the demo video to YouTube as Public or Unlisted, with embedding on. Title: "MCP Verdict: is this AI tool safe to install? (GenHacks 2026)". Thumbnail: `docs/img/youtube-thumbnail.jpg` (1280×720).
 4. [ ] On Devpost, open GenHacks, choose "Enter a submission", and paste the sections above.
-5. [ ] Add the three links under "Try it out", pick the track "AI, Agentic Systems, Cybersecurity, and Dev Tools", upload `docs/img/cover.png` as the thumbnail, and add the gallery media above. Leave the team as just you: the rules allow solo entries.
+5. [ ] Add the four links under "Try it out", pick the track "AI, Agentic Systems, Cybersecurity, and Dev Tools", upload `docs/img/cover.png` as the thumbnail, and add the gallery media above. Leave the team as just you: the rules allow solo entries.
 6. [ ] Submit before **26 Dec 2026, 5:00 PM Eastern Time** (27 Dec, 6:00 AM Malaysia time).

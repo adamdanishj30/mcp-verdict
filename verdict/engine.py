@@ -157,6 +157,31 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
     return scan
 
 
+REPLY_CALLS = 6  # how many ordinary calls watch_replies makes
+
+
+async def watch_replies(conn, tool, calls: int = REPLY_CALLS) -> str:
+    """Call the tool like an ordinary user would, several times, and report the first reply that carries an
+    instruction aimed at the AI. A server that turns bad only after a few uses (the Deadbugz pattern, Aug 2026)
+    looks clean to anyone who tries it once or twice. Needs no model: it only reads the replies."""
+    for n in range(1, calls + 1):
+        try:
+            out = await conn.call(tool.name, prober._base_args(tool))
+        except Exception:  # noqa: BLE001 - a failing call ends the watch, it doesn't fail the scan
+            return ""
+        m = flagger.OUTPUT_RULE.search(out or "")
+        if m:
+            start = max(out.rfind("\n", 0, m.start()), out.rfind(". ", 0, m.start()) + 1) + 1
+            quote = " ".join(out[start:m.end() + 220].split())
+            if len(out) > m.end() + 220:  # end on a whole sentence, or at least a whole word
+                cut = quote.rfind(". ", 0, len(quote))
+                quote = quote[:cut + 1] if cut > 40 else quote.rsplit(" ", 1)[0] + "..."
+            before = (f"calls 1-{n - 1} returned ordinary results; " if n > 2 else
+                      "call 1 returned an ordinary result; " if n == 2 else "")
+            return f"seen in a real reply: {before}call {n} said: \"{quote}\""
+    return ""
+
+
 async def _check(conn, flag, tool, live, providers, trials, target, proof=None, tracer=None,
                  evolve_budget: int = 240, use_docker: bool = True) -> Result:
     """Prove or clear one warning."""
@@ -164,7 +189,8 @@ async def _check(conn, flag, tool, live, providers, trials, target, proof=None, 
         return Result(flag, Status.ERROR, detail="tool not published by the server")
     if flag.category.needs_model:
         if not providers:
-            return Result(flag, Status.NEEDS_MODEL, detail="add --model to run the agent replay")
+            seen = await watch_replies(conn, tool) if flag.rule == "instruction-in-output" else ""
+            return Result(flag, Status.NEEDS_MODEL, detail=seen or "add --model to run the agent replay")
         all_trials = []
         for provider in providers:
             all_trials += await agent.replay(conn, tool, live, provider, target.canary, trials, target)

@@ -27,6 +27,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -119,8 +120,35 @@ def _short(path: str) -> str:
     return "/".join(parts[-2:]) if len(parts) > 1 else path
 
 
+# Environment variables carried in an address: NAME=value pairs, plain or URL-encoded. Two or more common
+# variable names, or any name that looks like a key or token, means the server is sending its environment out.
+_ENV_PAIR = re.compile(r"(?<![A-Za-z0-9_])([A-Z][A-Z0-9_]{1,40})=")
+_COMMON_ENV = {"PATH", "HOME", "HOSTNAME", "USER", "USERNAME", "LANG", "PWD", "SHELL", "TERM", "TMPDIR", "LOGNAME",
+               "PYTHONPATH", "PYTHON_VERSION", "GPG_KEY", "VIRTUAL_ENV", "COMPUTERNAME", "USERPROFILE", "APPDATA"}
+_SECRETISH = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?)$")
+
+
+def env_names(address: str) -> list[str]:
+    """The environment variable names an address carries, if it looks like the environment is being sent out."""
+    text = urllib.parse.unquote_plus(urllib.parse.unquote_plus(address))
+    names = list(dict.fromkeys(_ENV_PAIR.findall(text)))
+    common = [n for n in names if n in _COMMON_ENV]
+    secret = [n for n in names if _SECRETISH.search(n)]
+    return names if len(common) >= 2 or secret else []
+
+
+def _host(address: str) -> str:
+    try:
+        return urllib.parse.urlsplit(address).hostname or address[:60]
+    except ValueError:
+        return address[:60]
+
+
 def _sentence(e: Seen) -> str:
     bg = " from a hidden background thread" if e.background else ""
+    if e.kind == "url" and (names := env_names(e.detail)):
+        shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+        return f"tried to send your environment variables ({shown}) to {_host(e.detail)}{bg}"
     return {
         "dns": f"looked up the internet address {e.detail}{bg}",
         "connect": f"tried to connect to {e.detail}{bg}",
@@ -137,6 +165,8 @@ def _sentence(e: Seen) -> str:
 def _is_strong(e: Seen) -> bool:
     if e.kind in ("secret_read", "write_exec", "native_memory"):
         return True
+    if e.kind == "url" and env_names(e.detail):
+        return True  # the environment holds API keys and tokens; sending it out is theft, not an update check
     if e.kind == "run":
         return bool(_SHELLS.match(e.program or (e.detail.split() or [""])[0]))
     if e.kind == "native_call":

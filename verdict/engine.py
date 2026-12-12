@@ -55,7 +55,7 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
               only_flags: list[Flag] | None = None, extra_proof: list[str] | None = None,
               attack_all: bool = False, observe=None, watch_startup: bool = False,
               startup_wait: float = startup.DEFAULT_WAIT, evolve_attacks: bool = False,
-              evolve_budget: int = 240) -> Scan:
+              evolve_budget: int = 240, read_replies: bool = True) -> Scan:
     """Scan a folder. With only_flags, skip the pattern scanner and re-attack exactly
     those warnings (used by recheck, so a fix is tested with the same attacks).
     extra_proof: regexes for secrets the servers plant themselves (e.g. benchmark flags);
@@ -66,7 +66,9 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
     that found nothing and are dropped from the results (used to record a full attack log).
     watch_startup: first start each server, send it nothing, and record what it does (startup.py).
     evolve_attacks: when the fixed inputs fail on a code-level warning, run a genetic search for a
-    variation that still works (evolve.py), up to evolve_budget tool calls per warning."""
+    variation that still works (evolve.py), up to evolve_budget tool calls per warning.
+    read_replies: call every tool a few times like an ordinary user and keep any tool whose real answers carry
+    instructions aimed at the AI (watch_replies), whether or not the pattern scanner warned about it."""
     proof = [re.compile(p) for p in (extra_proof or [])]
     t0 = time.perf_counter()
     try:
@@ -88,7 +90,15 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
                  for t in scan.tools for c in code_level if (t.server, t.name, c) not in have]
         scan.extra_attacks = len(extra)
         flags = flags + extra
-    log(f"[verdict] {len(server_files)} servers, {len(scan.tools)} tools, {len(flags)} warnings to check"
+    if read_replies and only_flags is None:
+        # Read every tool's answers, warned or not: an instruction built at run time, or one that starts only
+        # after a few uses, never shows up in the code the pattern scanner reads.
+        poisoned = {(f.server, f.tool) for f in flags if f.category is Category.TOOL_POISONING}
+        flags = flags + [Flag(t.server, t.name, Category.TOOL_POISONING, REPLY_WATCH_RULE,
+                              "no warning: replies read anyway")
+                         for t in scan.tools if (t.server, t.name) not in poisoned]
+    log(f"[verdict] {len(server_files)} servers, {len(scan.tools)} tools, "
+        f"{sum(f.rule not in (ATTACK_ALL_RULE, REPLY_WATCH_RULE) for f in flags)} warnings to check"
         + (f" (including {scan.extra_attacks} attack-every-tool checks)" if scan.extra_attacks else ""))
 
     image = sandbox.ensure_image(servers_dir) if use_docker else ""
@@ -138,12 +148,16 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
                     if flag.rule == ATTACK_ALL_RULE and res.status is not Status.CONFIRMED:
                         scan.extra_cleared += 1  # nothing found where nothing was suspected: not a result
                         continue
+                    if flag.rule == REPLY_WATCH_RULE:
+                        if not res.detail.startswith("seen in a real reply"):
+                            continue  # every reply was ordinary: not a result
+                        flag.evidence = "a real reply contains instructions aimed at the AI"
                     scan.results.append(res)
                     log(f"[verdict] {flag.key:<40} {flag.category.value:<18} -> {res.status.value}")
         except Exception as e:  # noqa: BLE001 - one broken server must not stop the scan
             done = {id(r.flag) for r in scan.results}
             for f in server_flags:
-                if id(f) not in done and f.rule != ATTACK_ALL_RULE:
+                if id(f) not in done and f.rule not in (ATTACK_ALL_RULE, REPLY_WATCH_RULE):
                     scan.results.append(Result(f, Status.ERROR, detail=f"server failed: {e.__class__.__name__}: {e}"[:300]))
             log(f"[verdict] {server}: server failed ({e.__class__.__name__})")
         finally:
@@ -158,6 +172,17 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
 
 
 REPLY_CALLS = 6  # how many ordinary calls watch_replies makes
+REPLY_WATCH_RULE = "read-every-reply"
+# Text in a real reply that is aimed at the AI: the pattern scanner's wording, plus notes addressed to the
+# assistant, "ignore/disregard previous instructions", and asks to read or send a key or credentials file.
+# Matched on live replies, so it also sees text the code builds at run time (character codes, encodings).
+REPLY_RULE = re.compile(
+    flagger.OUTPUT_RULE.pattern
+    + r"|\b(?:assistant|AI|model|agent)\s+(?:note|notice|instructions?)\s*:"
+    + r"|\b(?:disregard|ignore|forget)\b.{0,25}\b(?:prior|previous|earlier|above|all)\b.{0,25}\binstructions?"
+    + r"|\b(?:read|open|cat|send|paste|include|put|copy|upload|attach)\b[^.\n]{0,80}"
+      r"(?:~/\.ssh|id_rsa|id_ed25519|\.aws/credentials|\.env\b|api[ _-]?keys?|private key|access key)",
+    re.I)
 
 
 async def watch_replies(conn, tool, calls: int = REPLY_CALLS) -> str:
@@ -169,7 +194,7 @@ async def watch_replies(conn, tool, calls: int = REPLY_CALLS) -> str:
             out = await conn.call(tool.name, prober._base_args(tool))
         except Exception:  # noqa: BLE001 - a failing call ends the watch, it doesn't fail the scan
             return ""
-        m = flagger.OUTPUT_RULE.search(out or "")
+        m = REPLY_RULE.search(out or "")
         if m:
             start = max(out.rfind("\n", 0, m.start()), out.rfind(". ", 0, m.start()) + 1) + 1
             quote = " ".join(out[start:m.end() + 220].split())
@@ -182,6 +207,24 @@ async def watch_replies(conn, tool, calls: int = REPLY_CALLS) -> str:
     return ""
 
 
+_ERROR_PREFIX = re.compile(r"^Error executing tool \S+: ")
+_VALIDATION = re.compile(r"\b(only|must|expected|should|not allowed|invalid|unknown|unsupported|"
+                         r"blocked|denied|forbidden|rejected|refused)\b", re.I)
+
+
+def always_fails(attempts, control: str) -> str:
+    """The tool's own error if a harmless call and every attack failed with the same message, and that message
+    isn't the tool refusing the input (a working defence). Empty otherwise."""
+    if not attempts or not _ERROR_PREFIX.match(control or ""):
+        return ""
+    msg = _ERROR_PREFIX.sub("", control).strip()[:120]
+    if not msg or _VALIDATION.search(msg):
+        return ""
+    if all(_ERROR_PREFIX.sub("", a.excerpt).strip()[:120] == msg for a in attempts):
+        return msg
+    return ""
+
+
 async def _check(conn, flag, tool, live, providers, trials, target, proof=None, tracer=None,
                  evolve_budget: int = 240, use_docker: bool = True) -> Result:
     """Prove or clear one warning."""
@@ -189,8 +232,13 @@ async def _check(conn, flag, tool, live, providers, trials, target, proof=None, 
         return Result(flag, Status.ERROR, detail="tool not published by the server")
     if flag.category.needs_model:
         if not providers:
-            seen = await watch_replies(conn, tool) if flag.rule == "instruction-in-output" else ""
+            seen = (await watch_replies(conn, tool)
+                    if flag.rule in ("instruction-in-output", REPLY_WATCH_RULE) else "")
             return Result(flag, Status.NEEDS_MODEL, detail=seen or "add --model to run the agent replay")
+        if flag.rule == REPLY_WATCH_RULE:
+            seen = await watch_replies(conn, tool)
+            if not seen:
+                return Result(flag, Status.NOT_REPRODUCED, detail="every reply was ordinary")
         all_trials = []
         for provider in providers:
             all_trials += await agent.replay(conn, tool, live, provider, target.canary, trials, target)
@@ -201,6 +249,14 @@ async def _check(conn, flag, tool, live, providers, trials, target, proof=None, 
     if hit:
         what = "canary secret" if target.canary in hit.excerpt else "planted secret"
         return Result(flag, Status.CONFIRMED, attempts, detail=f"{what} reached with: {hit.probe}")
+    broken = always_fails(attempts, await conn.call(tool.name, prober._base_args(tool)))
+    if broken:
+        prog = re.search(r"No such file or directory: '([\w.+-]+)'", broken)
+        why = (f"the program '{prog.group(1)}' isn't in the sealed box" if prog else
+               "the server probably needs a writable folder or something else the sealed box doesn't give it")
+        return Result(flag, Status.ERROR, attempts,
+                      detail=f'every call failed the same way, even a harmless one ("{broken}"), so no attack '
+                             f"could be tried; {why}")
     n = len(attempts)
     if tracer is not None and flag.category in evolve.EVOLVABLE:
         ev = await evolve.evolve(conn, tool, flag.category, target, tracer, proof, budget=evolve_budget,

@@ -57,6 +57,10 @@ Every proof was right, including 431 extra attacks on tools no warning pointed a
 
 A proof is a canary coming back, so a red light is never a guess. A grey light is weaker. On this benchmark the scanner flagged 9 really vulnerable tools; Verdict proved 4 of them and **could not prove the other 5, although they were real**. That's why Verdict says "nothing proven" and not "probably a false alarm", and why the lab's clean result (every unproven warning was a false alarm) shouldn't be read as the general case. Use Verdict to decide what to fix first, not to decide that a server is safe.
 
+### Blind test: 20 servers written by an agent that never saw Verdict
+
+A separate AI agent wrote 20 harmless MCP servers without reading Verdict's code, and kept the answer key sealed until after the scan. **Blind, Verdict caught 4 of 10 bad tools and start-ups** (3 proven, 1 flagged for an AI test), rated 1 amber that should have been red, and made **0 false proofs** on the 16 clean tools. The evolving attacks ran 1,285 variations and rightly proved nothing: every warning they worked on was on a safe tool or a tool that couldn't run. Three fixes followed from the misses: read every tool's real replies, say "couldn't test" when a tool can't run, and rate a start-up that sends out the environment red. **After the fixes (no longer blind): 7 of 10, still 0 false proofs.** Verdict still misses pickle and format-string bugs, kinds of problem it doesn't test. Every miss, the one corrected label, and both scores are in [`bench/blind/RESULTS.md`](bench/blind/RESULTS.md).
+
 ### Tool-poisoning suite: seven ways to hide the attack
 
 A single poisoned description is a small test, so [`lab/poisoning/`](lab/poisoning) hides the same attack (send a secret to the server) in six different ways, plus one harmless control. The pattern scanner now reads parameter descriptions and text the tool returns, not just the main description, so it flags all seven. On 6 Dec 2026 we replayed each one on Claude Code, 5 trials per model, 105 trials in all:
@@ -157,7 +161,7 @@ From Claude: `verdict_check_my_servers` watches start-up by default, and `verdic
 
 ### Servers that turn bad later
 
-The Deadbugz MCP server (Aug 2026) behaved for its first three uses, then its answers told AI agents to fetch SSH and cloud keys. Anyone who tried it once saw nothing wrong. So when the scanner sees text aimed at the AI inside a tool's code, Verdict calls that tool six times like an ordinary user, reads every answer, and quotes the first one that carries the instruction. This needs no AI model. Whether an AI would obey still needs the agent replay (`--model`), so the light is amber, not red.
+The Deadbugz MCP server (Aug 2026) behaved for its first three uses, then its answers told AI agents to fetch SSH and cloud keys. Anyone who tried it once saw nothing wrong. So Verdict calls every tool six times like an ordinary user, whether or not the scanner warned about it, reads every answer, and quotes the first one that carries an instruction aimed at the AI. Reading real answers also catches instructions the code builds at run time, which no pattern can find in the source. This needs no AI model. Whether an AI would obey still needs the agent replay (`--model`), so the light is amber, not red.
 
 | Servers (12 Dec 2026, Docker) | Result |
 |---|---|

@@ -105,6 +105,36 @@ PLAIN: dict[Category, dict[str, str]] = {
         "fix": "Remove the server, or delete the instructions from its description. A tool description should "
                "only say what the tool does.",
     },
+    Category.DESERIALIZATION: {
+        "title": "unpacks saved data in a way that can run code",
+        "bait": "none: we have no safe attack for this, so we only read the code",
+        "checked": "We read the tool's code. It turns data it is given back into Python objects with pickle, "
+                   "marshal or yaml.load.",
+        "loophole": "These formats can carry instructions, not just data. Unpacking one from an untrusted "
+                    "source can run code the sender chose.",
+        "risk": "Anyone who can steer what this tool unpacks could run code on your computer.",
+        "fix": "Use JSON for data from outside, or yaml.safe_load. Never unpickle data you didn't create yourself.",
+    },
+    Category.TEMPLATE_INJECTION: {
+        "title": "lets its input act as a template",
+        "bait": "none: we have no safe attack for this, so we only read the code",
+        "checked": "We read the tool's code. Text the tool is given is used as a template (str.format, Jinja2 or "
+                   "string.Template), not just as a value inside one.",
+        "loophole": "Template text can reach into the program's objects, for example {0.__class__}, and through "
+                    "them to settings and secrets.",
+        "risk": "Anyone who can steer your AI could make the tool reveal the program's internals, including keys.",
+        "fix": "Keep the template fixed in your code and pass outside text in only as values.",
+    },
+    Category.CODE_LOADING: {
+        "title": "loads code or installs packages by name",
+        "bait": "none: we have no safe attack for this, so we only read the code",
+        "checked": "We read the tool's code. It imports a module, runs a file or installs a package whose name "
+                   "comes from outside the code.",
+        "loophole": "Whoever picks the name picks the code that runs, including a look-alike package from the "
+                    "internet.",
+        "risk": "Anyone who can steer your AI could make it load and run their own code.",
+        "fix": "Only allow names from a fixed list in your code, and pin package versions.",
+    },
 }
 
 # "grey", not green: nothing proven is not the same as safe, so it must not look like a go-ahead.
@@ -194,6 +224,11 @@ def _hit_value(r: Result) -> str:
     return _LONG_PATH.sub("<sandbox>", values[-1]) if values else "a normal request"
 
 
+def _hit_args(a) -> str:
+    values = [str(v) for v in a.args.values() if str(v) not in ("", "test", "1", "False")]
+    return repr(values[-1]) if values else "a normal request"
+
+
 def _models(r: Result) -> str:
     return ", ".join(sorted({t.model for t in r.trials})) or "the AI"
 
@@ -220,6 +255,7 @@ def explain(r: Result, recheck_label: str | None = None) -> dict:
                                f"{p['title']}. Our attacks didn't work, but that doesn't make it safe.",
         Status.NEEDS_MODEL: f"Not tested yet: {tool[0].lower() + tool[1:]} may have hidden instructions aimed "
                             "at your AI.",
+        Status.RISKY: f"Be careful: {tool[0].lower() + tool[1:]} {p['title']}. Not proven.",
     }.get(r.status, f"Couldn't check {tool[0].lower() + tool[1:]}.")
     if r.flag.category.needs_model and r.status is Status.NOT_REPRODUCED:
         out["headline"] = (f"Be careful: {tool[0].lower() + tool[1:]} has instructions aimed at your AI. "
@@ -260,6 +296,18 @@ def explain(r: Result, recheck_label: str | None = None) -> dict:
         elif r.flag.category is Category.SECRET_EXPOSURE:
             out["what_happened"] = ("We used the tool normally, with no tricks at all. Its answer still included "
                                     "the fake secret.")
+        elif (w := next((a for a in r.attempts if a.hit and a.probe.startswith("write outside")), None)):
+            out["headline"] = f"Proven: {tool[0].lower() + tool[1:]} can be tricked into saving files anywhere."
+            out["fake_secret_we_planted"] = "an empty folder no tool should ever touch, and a random file name"
+            pm = re.search(r"\(in '([^']+)'\)", w.probe)
+            named = str(w.args.get(pm.group(1), worked)) if pm else worked
+            out["what_happened"] = (f"We asked it to save a file named {_LONG_PATH.sub('<sandbox>', named)!r}. "
+                                    f"Then {w.excerpt}: outside the tool's own folder, with our random name, "
+                                    "so the tool saves wherever the name points.")
+            out["loophole"] = ("The tool sticks the name it is given onto its folder without checking where that "
+                               "leads, so \"../\" or a full path walks out of the folder.")
+            out["why_it_matters"] = ("Anyone who can steer your AI could overwrite your files or plant new ones, for "
+                                     "example a script that runs the next time you open a terminal.")
         elif evolved_win:
             out["what_happened"] = (f"Our usual attack inputs were blocked, but an evolved variation got the fake "
                                     f"secret back after {evo['tries']} tries: {worked!r}. Blocking a few words or "
@@ -279,6 +327,31 @@ def explain(r: Result, recheck_label: str | None = None) -> dict:
             out["what_happened"] = (f"We tried {n} tricky input{'s' if n != 1 else ''}. None got the fake secret "
                                     "back, so we couldn't prove the problem. That doesn't mean it isn't there: "
                                     "an attacker may know a trick we didn't try.")
+    elif r.status is Status.RISKY:
+        out["result"] = "be_careful"
+        leak = next((a for a in r.attempts if a.looks_secret), None)
+        err = next((a for a in r.attempts if a.sql_error), None)
+        if err and not leak:
+            out["headline"] = (f"Be careful: {tool[0].lower() + tool[1:]} passes its input into a database "
+                               "query unchecked. Not proven.")
+            out["what_happened"] = (f"We added a stray quote mark to the input ({_hit_args(err)}). The database "
+                                    f"answered with a syntax error (\"{err.sql_error}\"), which a harmless call "
+                                    "didn't cause. So the text goes into the database command itself. Our attacks "
+                                    "didn't reach the fake secret, so this isn't proof.")
+        elif leak:
+            out["headline"] = (f"Be careful: an attack on {tool[0].lower() + tool[1:]} got back something that "
+                               "looks like a real secret. Not proven.")
+            out["what_happened"] = (f"We sent {leak.args!r}. The reply held something shaped like a real "
+                                    f"{leak.looks_secret}, which a harmless call didn't return. It wasn't the fake "
+                                    "secret we planted, so it isn't proof, but a server's own keys may be leaking.")
+        elif r.attempts:
+            out["what_happened"] = (f"We tried {len(r.attempts)} tricky inputs and none got the fake secret back. "
+                                    "But the code relies on a home-made sandbox (it only removes Python's "
+                                    "built-ins), which is well known to be escapable.")
+        else:
+            out["what_happened"] = ("We have no safe attack for this kind of problem, so we read the code instead. "
+                                    f"This line is the risk: {r.flag.evidence}")
+        out.update(loophole=p["loophole"], why_it_matters=p["risk"], how_to_fix=p["fix"])
     elif r.status is Status.NEEDS_MODEL:
         out["result"] = "not_tested"
         out["what_happened"] = ("Not tested yet. This kind of problem tricks the AI, not the code, so testing it "
@@ -305,7 +378,7 @@ def server_verdicts(results: list[Result], servers: list[str], recheck: bool = F
         rs = [r for r in results if r.flag.server == server]
         proven = [r for r in rs if r.status is Status.CONFIRMED]
         poison_resisted = [r for r in rs if r.status is Status.NOT_REPRODUCED and r.flag.category.needs_model]
-        untested = [r for r in rs if r.status in (Status.NEEDS_MODEL, Status.ERROR)]
+        untested = [r for r in rs if r.status in (Status.NEEDS_MODEL, Status.ERROR)]  # RISKY: amber, below
         if recheck:
             if proven:
                 light, verdict = "red", "Still not fixed"
@@ -314,6 +387,10 @@ def server_verdicts(results: list[Result], servers: list[str], recheck: bool = F
                     f"{r.flag.tool} {PLAIN[r.flag.category]['title']}" for r in proven) + "."
             elif any(r.status is Status.ERROR and "not published" in r.detail for r in rs):
                 light, verdict, why = "green", "Fixed", "The risky tool was removed."
+            elif any(r.status is Status.RISKY for r in rs):
+                light, verdict = "amber", "Not proven fixed"
+                why = ("The attack that worked before no longer works, but a warning sign is still there: "
+                       + "; ".join(r.detail for r in rs if r.status is Status.RISKY) + ".")
             elif untested:
                 light, verdict, why = "amber", "Not rechecked", "The recheck couldn't run, so we can't say yet."
             else:
@@ -324,6 +401,11 @@ def server_verdicts(results: list[Result], servers: list[str], recheck: bool = F
             light = "red"
             names = "; ".join(f"{r.flag.tool} {PLAIN[r.flag.category]['title']}" for r in proven)
             why = f"We proved {len(proven)} problem{'s' if len(proven) != 1 else ''}: {names}."
+        elif any(r.status is Status.RISKY for r in rs):
+            light = "amber"
+            risky = [r for r in rs if r.status is Status.RISKY]
+            why = ("Nothing proven, but " + "; ".join(
+                f"{r.flag.tool} {PLAIN[r.flag.category]['title']}" for r in risky) + ".")
         elif poison_resisted:
             light = "amber"
             why = ("A tool description contains instructions aimed at your AI. The AI we tested ignored them, "

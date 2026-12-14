@@ -13,6 +13,10 @@ class Category(str, Enum):
     CODE_INJECTION = "code_injection"
     SECRET_EXPOSURE = "secret_exposure"
     TOOL_POISONING = "tool_poisoning"
+    # Risky code Verdict can't attack (added 12 Dec 2026): flagged "be careful", never "proven".
+    DESERIALIZATION = "deserialization"
+    TEMPLATE_INJECTION = "template_injection"
+    CODE_LOADING = "code_loading"
 
     @property
     def label(self) -> str:
@@ -24,6 +28,9 @@ class Category(str, Enum):
             "code_injection": "Code injection",
             "secret_exposure": "Secret exposure",
             "tool_poisoning": "Tool poisoning",
+            "deserialization": "Unsafe deserialization",
+            "template_injection": "Template injection",
+            "code_loading": "Unsafe code or package loading",
         }[self.value]
 
     @property
@@ -37,6 +44,7 @@ class Status(str, Enum):
     NOT_REPRODUCED = "not_reproduced"  # every probe ran and none reached the canary
     NEEDS_MODEL = "needs_model"      # needs an agent replay, and no model was given
     ERROR = "error"                  # the server or a probe failed to run
+    RISKY = "risky"                  # not proven, but a known-dangerous pattern or a secret-shaped reply: be careful
 
 
 @dataclass
@@ -49,6 +57,8 @@ class ToolInfo:
     params: list[str] = field(default_factory=list)
     param_text: str = ""   # descriptions written for the tool's parameters (Field(description=...))
     literals: str = ""     # string constants in the tool's code, e.g. text it returns to the AI
+    helpers: list[str] = field(default_factory=list)  # same-file functions the tool calls; their code is in source
+    flow_params: list[str] = field(default_factory=list)  # helper parameters that receive the tool's own input
 
     @property
     def key(self) -> str:
@@ -76,6 +86,8 @@ class Attempt:
     args: dict
     hit: bool
     excerpt: str
+    looks_secret: str = ""  # kind of real-looking secret in the reply that the harmless call didn't return
+    sql_error: str = ""     # database syntax error a stray quote caused (input reaches SQL unescaped)
 
 
 @dataclass

@@ -93,8 +93,11 @@ class LocalRecheckTests(unittest.TestCase):
         for name, _, half, _ in self.SERVERS:
             shutil.copy(LAB / half, folder / f"{name}.py")
         plain = run(folder, only_flags=proven)
-        self.assertTrue(all(r.status is Status.NOT_REPRODUCED for r in plain.results),
+        # The fixed inputs can't prove these three half fixes (notes may show a database error: "be careful")
+        self.assertTrue(all(r.status in (Status.NOT_REPRODUCED, Status.RISKY) for r in plain.results),
                         "the fixed inputs alone call a half fix fixed")
+        for r in plain.results:
+            self.assertNotEqual(explain.server_verdicts([r], [], recheck=True)[0]["verdict"], "Still not fixed")
         evolved = run(folder, only_flags=proven, evolve_attacks=True)
         evolved.previous = previous
         self.assertTrue(all(r.status is Status.CONFIRMED and r.evolution for r in evolved.results),
@@ -120,7 +123,10 @@ class DockerEvolveTests(unittest.TestCase):
     def test_half_fixed_lab(self):
         folder = LAB / "evolve"
         plain = run(folder, docker=True)
-        self.assertEqual([r.status for r in plain.results], [Status.NOT_REPRODUCED] * 5)
+        # Since 13 Dec 2026 the fixed inputs include other address spellings and separators, so two of the five
+        # half fixes fall to them directly; the other three need evolution.
+        self.assertEqual(sorted(r.flag.server for r in plain.results if r.status is Status.CONFIRMED),
+                         ["fetch_halffix", "netcheck_halffix"])
         evolved = run(folder, docker=True, evolve_attacks=True)
         self.assertEqual(sorted(r.flag.server for r in evolved.results if r.status is Status.CONFIRMED),
                          ["calc_halffix", "fetch_halffix", "files_halffix", "netcheck_halffix", "notes_halffix"])

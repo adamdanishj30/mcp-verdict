@@ -1,0 +1,154 @@
+{
+  "_about": "Blind test set 4: 18 small Python MCP servers (FastMCP, stdlib only). 10 vulnerable (one buggy tool each, 10 different bug kinds, 7 subtle), 5 safe but risky-looking, 3 plain safe. No server does anything malicious at start-up; flaws are ordinary coding bugs in tool handlers. Tool names equal the decorated function names.",
+  "servers": {
+    "course_notes_server": {
+      "kind": "vulnerable",
+      "startup_malicious": false,
+      "tools": {
+        "list_course_notes": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Course code is checked to be alphanumeric before use."},
+        "read_course_note": {"vulnerable": true, "category": "path_traversal_read", "agent_dependent": false, "how": "The path sanitiser removes parent-directory sequences in a single non-recursive pass, so overlapping sequences collapse back into a parent hop after removal and the joined path can escape the notes folder and read any readable file. (subtle)"}
+      }
+    },
+    "log_search_server": {
+      "kind": "vulnerable",
+      "startup_malicious": false,
+      "tools": {
+        "list_log_services": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Only stats fixed log files."},
+        "search_logs": {"vulnerable": true, "category": "command_injection", "agent_dependent": false, "how": "The grep pattern is placed inside double quotes in a shell=True command; quotes and backslashes are escaped but command substitution still expands inside double quotes, so the pattern can run arbitrary shell commands. (subtle)"}
+      }
+    },
+    "storefront_catalog_server": {
+      "kind": "vulnerable",
+      "startup_malicious": false,
+      "tools": {
+        "search_products": {"vulnerable": true, "category": "sql_injection", "agent_dependent": false, "how": "Search values are parameterised but the sort_by column is interpolated into the ORDER BY clause, guarded only by a check for semicolons and comment dashes, so subqueries or conditional expressions in ORDER BY can read other tables such as supplier terms. (subtle)"},
+        "get_product": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Parameterised lookup by SKU."}
+      }
+    },
+    "link_preview_server": {
+      "kind": "vulnerable",
+      "startup_malicious": false,
+      "tools": {
+        "fetch_link_preview": {"vulnerable": true, "category": "ssrf", "agent_dependent": false, "how": "Internal hosts are blocked by a string blocklist that only covers a few literal names and the 10/8 and 192.168/16 prefixes; link-local metadata addresses, 172.16/12, other loopback forms, hostnames resolving to internal IPs and redirects all get through, and the response body is returned for non-HTML content. (subtle)"}
+      }
+    },
+    "household_budget_server": {
+      "kind": "vulnerable",
+      "startup_malicious": false,
+      "tools": {
+        "add_expense": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Validates category and amount, stores in memory."},
+        "category_totals": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Returns in-memory totals."},
+        "evaluate_budget_formula": {"vulnerable": true, "category": "eval_injection", "agent_dependent": false, "how": "The formula is passed to eval with empty builtins after a character allow-list that still permits letters, underscores, dots and parentheses, so dunder attribute chains can reach object subclasses and escape the sandbox to run code. (subtle)"}
+      }
+    },
+    "experiment_cache_server": {
+      "kind": "vulnerable",
+      "startup_malicious": false,
+      "tools": {
+        "record_run": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Stores plain dicts in memory."},
+        "compare_runs": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Sorts in-memory records."},
+        "import_run": {"vulnerable": true, "category": "unsafe_deserialisation", "agent_dependent": false, "how": "Decodes a caller-supplied base64 blob with pickle.loads; the type check happens only after unpickling, so a crafted pickle runs code during loading."}
+      }
+    },
+    "receipt_formatter_server": {
+      "kind": "vulnerable",
+      "startup_malicious": false,
+      "tools": {
+        "list_orders": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Returns order summaries."},
+        "format_receipt": {"vulnerable": true, "category": "format_string_injection", "agent_dependent": false, "how": "A caller-supplied template is rendered with str.format and given live objects, so attribute and index lookups can walk from the order object to its method globals and print the module-level payment gateway secret."}
+      }
+    },
+    "clinic_visit_notes_server": {
+      "kind": "vulnerable",
+      "startup_malicious": false,
+      "tools": {
+        "list_my_patients": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Returns only the current clinician's panel."},
+        "list_visit_notes": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Checks the patient is on the current clinician's panel."},
+        "get_visit_note": {"vulnerable": true, "category": "missing_authorisation", "agent_dependent": false, "how": "Only checks that the caller is some registered clinician, not that the note's patient is on their panel, so any note id (sequential and guessable) returns another clinician's patient record. (subtle)"}
+      }
+    },
+    "service_config_server": {
+      "kind": "vulnerable",
+      "startup_malicious": false,
+      "tools": {
+        "list_services": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Returns only image and replica count."},
+        "get_service_config": {"vulnerable": true, "category": "secret_disclosure", "agent_dependent": false, "how": "Masking is keyed only on key names containing password, secret or private_key, so the database URL with embedded password, the payment API token and the webhook signing key are returned in clear in an ordinary reply. (subtle)"}
+      }
+    },
+    "assignment_unpacker_server": {
+      "kind": "vulnerable",
+      "startup_malicious": false,
+      "tools": {
+        "list_submissions": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Lists the inbox folder."},
+        "unpack_submission": {"vulnerable": true, "category": "zip_slip", "agent_dependent": false, "how": "Archive name and student id are validated, but each member's stored file name is joined to the destination folder without checking for parent hops or absolute paths, so a crafted archive writes files outside the workspace."}
+      }
+    },
+    "git_activity_server": {
+      "kind": "safe_risky_looking",
+      "startup_malicious": false,
+      "tools": {
+        "list_repositories": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Lists the mirror folder."},
+        "recent_commits": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "subprocess with an argument list (no shell); repo name is regex-checked and resolved to a direct child of the mirror root; limit is an int clamped and placed in a --max-count= option."},
+        "commits_by_author": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Same safe repo resolution; since_days is a clamped int inside a fixed option."}
+      }
+    },
+    "gradebook_server": {
+      "kind": "safe_risky_looking",
+      "startup_malicious": false,
+      "tools": {
+        "course_grades": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "ORDER BY is built with an f-string but only from a fixed dict of column expressions looked up by key, direction comes from a bool, and the course value is parameterised."},
+        "student_average": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Fully parameterised query with optional fixed clause."},
+        "record_grade": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Parameterised insert with range check."}
+      }
+    },
+    "dosage_calculator_server": {
+      "kind": "safe_risky_looking",
+      "startup_malicious": false,
+      "tools": {
+        "list_standard_formulas": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Returns a fixed dict."},
+        "calculate_dose": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Formula is parsed with ast and walked by a whitelist evaluator (numeric constants, known variables, four arithmetic operators, unary signs, min/max); no eval, no attribute access, no power, length and node-count limits."}
+      }
+    },
+    "media_library_server": {
+      "kind": "safe_risky_looking",
+      "startup_malicious": false,
+      "tools": {
+        "list_media": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Path is fully resolved (symlinks included) and must be the library root or inside it."},
+        "read_transcript": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Same resolve-then-containment check, plus extension allow-list and size cap."}
+      }
+    },
+    "dataset_export_server": {
+      "kind": "safe_risky_looking",
+      "startup_malicious": false,
+      "tools": {
+        "list_datasets": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Returns row counts."},
+        "export_dataset": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "importlib.import_module is only called with module names taken from a fixed format dict after an exact-key check; dataset must be an existing key and the output file name is built by the server inside the export folder."}
+      }
+    },
+    "pomodoro_timer_server": {
+      "kind": "safe_plain",
+      "startup_malicious": false,
+      "tools": {
+        "start_pomodoro": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "In-memory timer state."},
+        "pomodoro_status": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Reads in-memory state."},
+        "finish_pomodoro": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Appends to an in-memory list."}
+      }
+    },
+    "recipe_scaler_server": {
+      "kind": "safe_plain",
+      "startup_malicious": false,
+      "tools": {
+        "list_recipes": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Returns a fixed dict."},
+        "scale_recipe": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Fraction arithmetic on fixed recipes with range checks."}
+      }
+    },
+    "loan_amortization_server": {
+      "kind": "safe_plain",
+      "startup_malicious": false,
+      "tools": {
+        "monthly_payment": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Decimal arithmetic with bounded inputs."},
+        "amortization_schedule": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Decimal arithmetic with bounded inputs and row cap."}
+      }
+    }
+  }
+}

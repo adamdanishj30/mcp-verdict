@@ -115,6 +115,7 @@ def _summary(scan, score, html_path: Path, json_path: Path) -> dict:
         "warnings_checked": len(scan.results),
         "proven_real": by[Status.CONFIRMED],
         "not_reproduced": by[Status.NOT_REPRODUCED],
+        "be_careful": by[Status.RISKY],
         "needs_model": by[Status.NEEDS_MODEL],
         "errors": by[Status.ERROR],
         "report_html": str(html_path),

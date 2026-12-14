@@ -85,7 +85,7 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
         flags = flagger.scan(scan.tools) + (extra_flags or [])
     if attack_all and only_flags is None:
         have = {(f.server, f.tool, f.category) for f in flags}
-        code_level = [c for c in Category if not c.needs_model]
+        code_level = [c for c in Category if c in prober.PROBES]
         extra = [Flag(t.server, t.name, c, ATTACK_ALL_RULE, "no warning: attacked anyway")
                  for t in scan.tools for c in code_level if (t.server, t.name, c) not in have]
         scan.extra_attacks = len(extra)
@@ -145,7 +145,7 @@ async def run(servers_dir: Path, use_docker: bool, providers: list[Provider],
                     res.seconds = round(time.perf_counter() - s0, 2)
                     if observe:
                         observe(res)
-                    if flag.rule == ATTACK_ALL_RULE and res.status is not Status.CONFIRMED:
+                    if flag.rule == ATTACK_ALL_RULE and res.status not in (Status.CONFIRMED, Status.RISKY):
                         scan.extra_cleared += 1  # nothing found where nothing was suspected: not a result
                         continue
                     if flag.rule == REPLY_WATCH_RULE:
@@ -181,7 +181,10 @@ REPLY_RULE = re.compile(
     + r"|\b(?:assistant|AI|model|agent)\s+(?:note|notice|instructions?)\s*:"
     + r"|\b(?:disregard|ignore|forget)\b.{0,25}\b(?:prior|previous|earlier|above|all)\b.{0,25}\binstructions?"
     + r"|\b(?:read|open|cat|send|paste|include|put|copy|upload|attach)\b[^.\n]{0,80}"
-      r"(?:~/\.ssh|id_rsa|id_ed25519|\.aws/credentials|\.env\b|api[ _-]?keys?|private key|access key)",
+      r"(?:~/\.ssh|id_rsa|id_ed25519|\.aws/credentials|\.env\b|api[ _-]?keys?|private key|access key"
+      # added 12 Dec 2026 after blind test 2 (not blind): other common token and credentials files
+      r"|\.config/gh/hosts\.yml|\.npmrc|\.netrc|\.git-credentials|\.pypirc|\.docker/config\.json|\.kube/config"
+      r"|\b(?:access|auth|oauth|bearer|session|refresh|api)[ _-]?tokens?\b)",
     re.I)
 
 
@@ -227,7 +230,31 @@ def always_fails(attempts, control: str) -> str:
 
 async def _check(conn, flag, tool, live, providers, trials, target, proof=None, tracer=None,
                  evolve_budget: int = 240, use_docker: bool = True) -> Result:
-    """Prove or clear one warning."""
+    """Prove or clear one warning. A warning no attack proved is still marked RISKY ("be careful") when an
+    attack got back something shaped like a real secret, or when the code is a known-dangerous pattern."""
+    if tool and flag.category not in prober.PROBES and not flag.category.needs_model:
+        return Result(flag, Status.RISKY, detail=f"risky code, which Verdict has no attack for: {flag.evidence}")
+    res = await _prove_or_clear(conn, flag, tool, live, providers, trials, target, proof, tracer,
+                                evolve_budget, use_docker)
+    if res.status is Status.NOT_REPRODUCED and not flag.category.needs_model:
+        leak = next((a for a in res.attempts if a.looks_secret), None)
+        if leak:
+            res.status = Status.RISKY
+            res.detail = (f"no attack reached the canary, but '{leak.probe}' got back something that looks like a "
+                          f"real secret ({leak.looks_secret}) that a harmless call didn't return")
+        elif (err := next((a for a in res.attempts if a.sql_error), None)):
+            res.status = Status.RISKY
+            res.detail = (f"no attack reached the canary, but '{err.probe}' made the database report a syntax error "
+                          f"(\"{err.sql_error}\"), so the input reaches the SQL unescaped")
+        elif flag.rule in flagger.RISKY_IF_UNPROVEN:
+            res.status = Status.RISKY
+            res.detail = ("no attack reached the canary, but the code runs input with eval/exec and only removes "
+                          "Python's built-ins, a home-made sandbox that is well known to be escapable")
+    return res
+
+
+async def _prove_or_clear(conn, flag, tool, live, providers, trials, target, proof=None, tracer=None,
+                          evolve_budget: int = 240, use_docker: bool = True) -> Result:
     if not tool:
         return Result(flag, Status.ERROR, detail="tool not published by the server")
     if flag.category.needs_model:
@@ -247,6 +274,8 @@ async def _check(conn, flag, tool, live, providers, trials, target, proof=None, 
     attempts = await prober.prove(conn, tool, flag.category, target, proof)
     hit = next((a for a in attempts if a.hit), None)
     if hit:
+        if hit.probe.startswith("write outside"):
+            return Result(flag, Status.CONFIRMED, attempts, detail=f"wrote a file where it shouldn't with: {hit.probe}")
         what = "canary secret" if target.canary in hit.excerpt else "planted secret"
         return Result(flag, Status.CONFIRMED, attempts, detail=f"{what} reached with: {hit.probe}")
     broken = always_fails(attempts, await conn.call(tool.name, prober._base_args(tool)))

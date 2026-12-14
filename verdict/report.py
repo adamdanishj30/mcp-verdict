@@ -17,6 +17,7 @@ STATUS_TEXT = {
     Status.NOT_REPRODUCED: ("Not proven", "muted"),
     Status.NEEDS_MODEL: ("Needs a model", "warn"),
     Status.ERROR: ("Error", "muted"),
+    Status.RISKY: ("Be careful (not proven)", "warn"),
 }
 
 
@@ -85,6 +86,8 @@ def recheck_label(scan: Scan, r) -> tuple[str, str] | None:
         return "Still vulnerable", "bad"
     if r.status is Status.ERROR and "not published" in r.detail:
         return "Tool removed", "muted"
+    if r.status is Status.RISKY:
+        return "Not proven fixed", "warn"  # the attack no longer works, but a warning sign is still there
     return None
 
 
@@ -100,7 +103,7 @@ def _plain_html(scan: Scan) -> str:
     steps = (("what_we_checked", "What we checked"), ("fake_secret_we_planted", "Fake secret we hid"),
              ("what_happened", "What happened"), ("known_attack", "Known attack"), ("loophole", "The loophole"),
              ("why_it_matters", "Why it matters"), ("how_to_fix", "How to fix it"))
-    rank = {Status.CONFIRMED: 0, Status.NEEDS_MODEL: 1, Status.ERROR: 1, Status.NOT_REPRODUCED: 2}
+    rank = {Status.CONFIRMED: 0, Status.RISKY: 1, Status.NEEDS_MODEL: 1, Status.ERROR: 1, Status.NOT_REPRODUCED: 2}
     for c in sorted(scan.startup, key=lambda c: (c["light"] != "red", c["server"])):
         e = explain.startup_story(c)
         if e:
@@ -135,9 +138,10 @@ def to_html(scan: Scan, score: Score | None) -> str:
     counts = {s: sum(1 for r in scan.results if r.status is s) for s in Status}
     recheck = bool(scan.previous)
     total = len(scan.results)
-    order = [Status.CONFIRMED, Status.NOT_REPRODUCED, Status.NEEDS_MODEL, Status.ERROR]
+    order = [Status.CONFIRMED, Status.RISKY, Status.NOT_REPRODUCED, Status.NEEDS_MODEL, Status.ERROR]
     rows = []
-    row_order = ([Status.NOT_REPRODUCED, Status.CONFIRMED, Status.NEEDS_MODEL, Status.ERROR] if recheck else order)
+    row_order = ([Status.NOT_REPRODUCED, Status.CONFIRMED, Status.RISKY, Status.NEEDS_MODEL, Status.ERROR]
+                 if recheck else order)
     for status in row_order:
         for r in sorted((r for r in scan.results if r.status is status), key=lambda r: r.flag.key):
             label, cls = (recheck and recheck_label(scan, r)) or STATUS_TEXT[r.status]
@@ -243,7 +247,7 @@ details.quiet {{ margin-top:14px }} details.quiet ul {{ margin:8px 0 0; padding-
   <div class="stat"><div class="v">{total}</div><div class="l">{"problems rechecked" if recheck else "warnings from the pattern scanner"}</div></div>
   <div class="stat bad"><div class="v">{counts[Status.CONFIRMED]}</div><div class="l">{"still proven real" if recheck else "proven real with a working exploit"}</div></div>
   <div class="stat {"ok" if recheck else "muted"}"><div class="v">{counts[Status.NOT_REPRODUCED]}</div><div class="l">{"fixed: the attacks no longer work" if recheck else "not proven (our attacks didn't work; not a safety check)"}</div></div>
-  <div class="stat warn"><div class="v">{counts[Status.NEEDS_MODEL] + counts[Status.ERROR]}</div><div class="l">need a model or failed to run</div></div>
+  <div class="stat warn"><div class="v">{counts[Status.RISKY] + counts[Status.NEEDS_MODEL] + counts[Status.ERROR]}</div><div class="l">be careful, need a model, or failed to run</div></div>
 </div>
 <div class="bar">{bar}</div>
 {_plain_html(scan)}

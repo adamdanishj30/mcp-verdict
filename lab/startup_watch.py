@@ -135,7 +135,11 @@ def _url(args):
     url = str(args[0])
     m = re.match(r"^[a-z]+://([^/:@]+@)?\[?([^/\]:]+)", url, re.I)
     if not m or not _LOCAL_HOST.match(m.group(2)):
-        _emit("url", url)
+        # what it sends matters too: the environment can go out in the body, not the address (blind test 2)
+        data = args[1] if len(args) > 1 else None
+        if isinstance(data, (bytes, bytearray)):
+            data = bytes(data[:600]).decode("utf-8", "replace")
+        _emit("url", url + (f" [body] {data}" if isinstance(data, str) and data else ""))
 
 
 def _run_args(args, executable=None):
@@ -176,6 +180,19 @@ def _thread_start(args):
     _emit("thread", getattr(target, "__qualname__", None) or getattr(target, "__name__", "?"))
 
 
+_last_loading = [0.0]
+
+
+def _loading(args):
+    # Still importing (a library or the server's own modules). Reported at most twice a second, so the host
+    # can start its clock once loading ends: on a busy machine the imports alone can outlast the window.
+    # Added 12 Dec 2026 after blind test 2 (bench/blind2/RESULTS.md).
+    now = time.monotonic()
+    if now - _last_loading[0] >= 0.5:
+        _last_loading[0] = now
+        _emit("loading", dedupe=False)
+
+
 _HANDLERS = {
     "socket.getaddrinfo": _dns,
     "socket.gethostbyname": _dns,
@@ -196,6 +213,7 @@ _HANDLERS = {
     "compile": _compile,
     "_thread.start_new_thread": _thread_start,
     "_thread.start_joinable_thread": _thread_start,
+    "import": _loading,
 }
 
 

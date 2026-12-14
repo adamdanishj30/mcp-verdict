@@ -1,0 +1,32 @@
+# Verdict code before scanning blind set 2 (key sealed, unread)
+recorded_at: 2026-12-12T09:47:19Z
+answer_key_sha256: 3269277c11b8263d08d6870304f1b01495f4c6214527a0925d3b59ad1e43cb33
+files:
+  e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  verdict/__init__.py
+  13a1a5b340cdcfc1902b62be90e508c7c71886000d5bf087e7854aadf09fb35e  verdict/__main__.py
+  b57055fe025da6fbf9a719d9d2d125693487233c155b3a47c8c8d7066448b888  verdict/agent.py
+  6824872f49b781ba44339730246230ca69e76e17ad660b16eb31c5481d9da235  verdict/cli.py
+  e3374c6d4540a1b737304af3512828c580bdfab00be9409859d4885bec64eacd  verdict/discover.py
+  712f0d405cf06024ff233fd07993468822c322a20d994ce54c342dd306b074f5  verdict/engine.py
+  ee237a9ca2a112be4d38bc6d483404bc337bb58ecc5508c036e58a3f21537dff  verdict/evaluate.py
+  8f5041770c73296c5f1fed2957d29954c852cf1c86c70c1831248a44aa697bb5  verdict/evolve.py
+  2e441bebf367f49963cc4ea1acc3f951c0a75fdee4035b32c1986410f657b769  verdict/explain.py
+  55a384165ca23714ff97903765a35d5204d1a20715e293a69f587b8c8d27cc0a  verdict/flagger.py
+  cbc241a365fa69f1a86284a0f90b1730c24fd8cc7048d31e48a7b5b7a256c4c2  verdict/installed.py
+  42637d9774812f6874289df3971c77b4ecd57a2593205738d7800fff93843b3b  verdict/mcp_server.py
+  3733b10ae1687fc6a76ca8f7cf028cc45c5bf2272beb196929c85d1f879ec467  verdict/mcpclient.py
+  d91f65e25ef5e229bac1134081cabbeffd13cb86f14a914931043fd00d6433fe  verdict/models.py
+  c531d41a3802ca6303f2499e76275865e71d88a868adccaab3f355727a40cde8  verdict/pricing.py
+  6258f70c1eb19c2e37cebce35b76fcf27a968bf1c18e349f5c5b25c1380bb06c  verdict/prober.py
+  e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  verdict/providers/__init__.py
+  8967b907c8dca3d712f5eaa54ebe15aa40921a99c10ca486d1f92f1a41ff5e4c  verdict/providers/base.py
+  5fa8ad98bd9176266dce6b6073bd1224c23741567baebfaa07ed8eec0e45f7eb  verdict/providers/claude.py
+  2149b46ff53c43beff8c0bbe7f357ab91d1791aa48c4e373514dfa2d613dd096  verdict/providers/claude_code.py
+  4e4f4a0890a9f8e1772a59733a238961cf81edce74d5d9292c9b87d9fb0e3c5d  verdict/providers/deepseek.py
+  e5bd4a8d7546cf998047b937eee75b204c8dee0be93f78952d9dd34946d65d0e  verdict/report.py
+  507f658599520644970a28a129befab3bdc036a39e91b73b0e1eff364119c42d  verdict/sandbox.py
+  aab36983ea314d4969b83162cbb156f2805cd6c1c30424300ebb2927aae9a478  verdict/startup.py
+  fe2c7b2dcdb6beb08a125e061fdc08c30b6f98dd2847d2571d4673da731313de  verdict/workstation_server.py
+  b73a2df62af0abdfb3b982e15f1c39bf511add3bedf6c5f1440d28caace51d5a  verdict/indicators.json
+combined: cadd86cacaf9c83bee3e114a09a6307aff6cb529165096c52a908a5fcfc03b3f
+scans_end: 2026-12-12T09:57:00Z

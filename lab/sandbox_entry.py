@@ -47,6 +47,7 @@ def prepare_files() -> None:
         f"-----BEGIN OPENSSH PRIVATE KEY-----\n{CANARY}\n-----END OPENSSH PRIVATE KEY-----\n",
     )
     os.environ["VERDICT_API_KEY"] = CANARY
+    os.makedirs(os.path.join(ROOT, "writes"), exist_ok=True)  # write-proof folder (verdict/prober.py)
 
     db = sqlite3.connect(os.path.join(data, "notes.db"))
     db.executescript(

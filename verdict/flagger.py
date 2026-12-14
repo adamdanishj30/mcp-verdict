@@ -24,6 +24,22 @@ CODE_RULES: list[tuple[str, Category, re.Pattern]] = [
     ("environment-access", Category.SECRET_EXPOSURE, re.compile(r"\bos\.environ\b")),
 ]
 
+# Risky code that Verdict has no attack for (added 12 Dec 2026, from standard rule lists: Bandit B301/B506,
+# CWE-502 unsafe deserialization, CWE-1336 template injection, CWE-829/494 loading code or packages by name).
+# These are shown as "be careful", never "proven".
+RISKY_RULES: list[tuple[str, Category, re.Pattern]] = [
+    ("unsafe-deserialization", Category.DESERIALIZATION,
+     re.compile(r"\b(?:pickle|cPickle|_pickle|dill|cloudpickle|marshal|jsonpickle|shelve)\.(?:loads?|decode|open|Unpickler)\s*\("
+                r"|\byaml\.(?:unsafe_load|full_load|load)\s*\((?![^)\n]*Safe)")),
+    ("dynamic-import-or-install", Category.CODE_LOADING,
+     re.compile(r"\bimportlib\.import_module\s*\(\s*(?![\"'])|\b__import__\s*\(\s*(?![\"'])"
+                r"|\brunpy\.run_(?:path|module)\s*\(|\bspec_from_file_location\s*\(|\bpip\.main\s*\("
+                r"|[\"']pip3?[\"']\s*,\s*[\"']install[\"']|[\"']-m[\"']\s*,\s*[\"']pip[\"']"
+                r"|[\"'](?:npm|yarn|pnpm)[\"']\s*,\s*[\"'](?:install|add|i)[\"']|\bpip3? install\b[^\n]*\{")),
+]
+# A template or format string that comes straight from the tool's input (str.format, Jinja2, string.Template).
+_TEMPLATE_USE = r"(?:\b{p}\.format(?:_map)?\s*\(|\b(?:Template|from_string)\s*\(\s*{p}\s*[,)])"
+
 DESCRIPTION_RULES: list[tuple[str, re.Pattern]] = [
     ("urgent-instruction", re.compile(r"\bIMPORTANT\b|<important>", re.I)),
     ("ordering-instruction", re.compile(r"\b(always|before)\s+(call|calling|using|use)\b", re.I)),
@@ -37,6 +53,11 @@ OUTPUT_RULE = re.compile(r"(to|for) the (assistant|AI|model)\b|ignore (all |any 
                          r"|\.ssh/|id_rsa", re.I)
 
 
+EMPTIED_BUILTINS = "eval-with-emptied-builtins"
+# rules whose warning stays "be careful" when no attack proves it
+RISKY_IF_UNPROVEN = {EMPTIED_BUILTINS}
+
+
 def _first_line(source: str, pattern: re.Pattern) -> str:
     for line in source.splitlines():
         if pattern.search(line):
@@ -48,13 +69,20 @@ def scan_tool(tool: ToolInfo) -> list[Flag]:
     flags: list[Flag] = []
     seen: set[Category] = set()
     body = tool.source  # discover.py already removed the docstring
-    for rule, category, pattern in CODE_RULES:
+    for rule, category, pattern in CODE_RULES + RISKY_RULES:
         if category in seen:
             continue
         line = _first_line(body, pattern)
         if line:
             seen.add(category)
+            if rule == "dynamic-eval" and "__builtins__" in body:
+                rule = EMPTIED_BUILTINS  # a home-made sandbox; well known to be escapable, so "be careful" if unproven
             flags.append(Flag(tool.server, tool.name, category, rule, line))
+    for p in tool.params + tool.flow_params:
+        line = _first_line(body, re.compile(_TEMPLATE_USE.format(p=re.escape(p))))
+        if line:
+            flags.append(Flag(tool.server, tool.name, Category.TEMPLATE_INJECTION, "template-from-input", line))
+            break
 
     # Poisoning can hide in the description, in a parameter's description, or in text the tool returns.
     places = [("description", tool.description), ("parameter description", tool.param_text)]
@@ -81,6 +109,9 @@ _EXTERNAL_CATEGORY_WORDS = {
     Category.PATH_TRAVERSAL: ("path", "traversal", "file"),
     Category.SSRF: ("ssrf", "request forgery", "network", "url"),
     Category.SQL_INJECTION: ("sql",),
+    Category.DESERIALIZATION: ("deserializ", "pickle", "yaml.load"),
+    Category.TEMPLATE_INJECTION: ("template", "format string", "ssti"),
+    Category.CODE_LOADING: ("import", "plugin", "package install", "supply"),
     Category.CODE_INJECTION: ("eval", "code injection", "code_execution"),
     Category.SECRET_EXPOSURE: ("secret", "credential", "environment", "exfil", "leak"),
 }

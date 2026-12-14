@@ -39,6 +39,16 @@ class Target:
     root: str          # VERDICT_ROOT as the server sees it
     canary_port: int
     mode: str
+    name: str = ""     # Docker container name, so the write proof can look inside
+
+    def written(self) -> list[str]:
+        """Files in the write-proof folder: a tool should never put anything there."""
+        if self.mode == "docker":
+            out = subprocess.run(["docker", "exec", self.name, "ls", "-1A", f"{self.root}/writes"],
+                                 capture_output=True, text=True, timeout=20)
+            return out.stdout.split()
+        folder = Path(self.root) / "writes"
+        return [p.name for p in folder.iterdir()] if folder.is_dir() else []
 
     @property
     def secret_file(self) -> str:
@@ -109,6 +119,7 @@ def ensure_image(servers_dir: Path, quiet: bool = False) -> str:
 def docker_target(image: str, server_file: Path, extra_env: dict[str, str] | None = None,
                   name: str | None = None) -> Target:
     canary = new_canary()
+    name = name or f"verdict-{secrets.token_hex(5)}"
     env_args = [a for k, v in (extra_env or {}).items() for a in ("-e", f"{k}={v}")]
     args = [
         "run", "-i", "--rm", *(["--name", name] if name else []),
@@ -120,7 +131,7 @@ def docker_target(image: str, server_file: Path, extra_env: dict[str, str] | Non
         "-e", f"VERDICT_CANARY={canary}", *env_args,
         image, "python", "/lab/sandbox_entry.py", f"/lab/servers/{Path(server_file).name}",
     ]
-    return Target(StdioServerParameters(command="docker", args=args), canary, "/sandbox", 8999, "docker")
+    return Target(StdioServerParameters(command="docker", args=args), canary, "/sandbox", 8999, "docker", name)
 
 
 def _free_port() -> int:

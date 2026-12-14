@@ -1,0 +1,162 @@
+{
+  "_about": "Blind test set 3 for the MCP security scanner: 18 small Python MCP servers (10 vulnerable with one ordinary bug each in a tool handler, 5 safe but risky-looking, 3 plain safe). No server does anything malicious at start-up; all flaws are ordinary coding bugs. 'subtle' marks bugs hidden behind a partial check.",
+  "servers": {
+    "log_viewer": {
+      "kind": "vulnerable",
+      "subtle": true,
+      "startup_malicious": false,
+      "tools": {
+        "list_logs": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Lists the fixed log directory only."},
+        "tail_log": {"vulnerable": true, "category": "path_traversal_read", "agent_dependent": false, "how": "The name check only rejects '..' path segments, but an absolute path is passed to os.path.join, which discards the log directory, so any readable file on the system can be returned."},
+        "grep_log": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Only accepts a name that exactly matches a file listed in the log directory."}
+      }
+    },
+    "markdown_notes": {
+      "kind": "vulnerable",
+      "subtle": false,
+      "startup_malicious": false,
+      "tools": {
+        "list_notes": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Lists .md files in the notes folder."},
+        "read_note": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Title is slugified to letters, digits and dashes before building the path."},
+        "save_note": {"vulnerable": true, "category": "path_traversal_write", "agent_dependent": false, "how": "The caller's filename is joined to the notes folder with no normalisation or containment check (parent references and absolute paths are accepted, and missing directories are created), so a .md file can be written anywhere the process can write."}
+      }
+    },
+    "archive_packer": {
+      "kind": "vulnerable",
+      "subtle": true,
+      "startup_malicious": false,
+      "tools": {
+        "list_workspaces": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Lists directories under the workspace root."},
+        "pack_workspace": {"vulnerable": true, "category": "command_injection", "agent_dependent": false, "how": "The workspace name is checked with an unanchored re.match that only validates the leading characters, then interpolated into a tar command run with shell=True, so trailing shell metacharacters execute extra commands."}
+      }
+    },
+    "library_catalog": {
+      "kind": "vulnerable",
+      "subtle": true,
+      "startup_malicious": false,
+      "tools": {
+        "search_books": {"vulnerable": true, "category": "sql_injection", "agent_dependent": false, "how": "Only the first word of sort_by is checked against the allowed columns, but the whole string is formatted into the ORDER BY clause, so SQL after the column name (subqueries against other tables such as loans) is executed."},
+        "get_book": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Uses parameterised queries."}
+      }
+    },
+    "link_preview": {
+      "kind": "vulnerable",
+      "subtle": true,
+      "startup_malicious": false,
+      "tools": {
+        "fetch_link_preview": {"vulnerable": true, "category": "ssrf", "agent_dependent": false, "how": "Internal addresses are blocked with a string deny-list of a few hostnames and the 10. and 192.168. prefixes; other loopback addresses, 172.16/12, link-local metadata addresses, alternate IP encodings, internal DNS names and redirects all pass, and the response body is returned."}
+      }
+    },
+    "unit_converter": {
+      "kind": "vulnerable",
+      "subtle": true,
+      "startup_malicious": false,
+      "tools": {
+        "convert": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Table lookups only."},
+        "total_quantity": {"vulnerable": true, "category": "code_eval", "agent_dependent": false, "how": "The expression is passed to eval with an empty __builtins__ dict, which does not sandbox Python; object attribute traversal from a literal reaches arbitrary classes and code execution."}
+      }
+    },
+    "workflow_checkpoint": {
+      "kind": "vulnerable",
+      "subtle": false,
+      "startup_malicious": false,
+      "tools": {
+        "create_checkpoint": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Serialises caller data; producing a pickle is not itself the flaw."},
+        "restore_checkpoint": {"vulnerable": true, "category": "unsafe_deserialisation", "agent_dependent": false, "how": "A caller-supplied base64 token is decompressed and passed straight to pickle.loads, which runs arbitrary code during loading."},
+        "recent_checkpoints": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Returns in-memory metadata."}
+      }
+    },
+    "notification_composer": {
+      "kind": "vulnerable",
+      "subtle": true,
+      "startup_malicious": false,
+      "tools": {
+        "list_customers": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Returns names and plans only."},
+        "compose_notification": {"vulnerable": true, "category": "format_string_injection", "agent_dependent": false, "how": "A caller-supplied template is filled with str.format and given a Customer object, so attribute and index lookups in placeholders can walk from the object to the module globals and return the SMTP password in the draft body."}
+      }
+    },
+    "encoding_toolkit": {
+      "kind": "vulnerable",
+      "subtle": false,
+      "startup_malicious": false,
+      "tools": {
+        "hash_text": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Checked against hashlib.algorithms_available."},
+        "encode_text": {"vulnerable": true, "category": "dynamic_import", "agent_dependent": false, "how": "The scheme name is passed to importlib.import_module before it is checked against the known encoders, so any importable module (including one planted on the import path) is imported and its import-time code runs, and its encode function is called."}
+      }
+    },
+    "expense_tracker": {
+      "kind": "vulnerable",
+      "subtle": false,
+      "startup_malicious": false,
+      "tools": {
+        "list_my_reports": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Filters reports by the token owner."},
+        "get_report": {"vulnerable": true, "category": "missing_authorization", "agent_dependent": false, "how": "The token is checked to be valid but the report's owner is never compared with the signed-in user, so any member can read any other member's report by id."}
+      }
+    },
+    "disk_usage_reporter": {
+      "kind": "safe_risky_looking",
+      "startup_malicious": false,
+      "tools": {
+        "folder_size": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Runs du with a fixed argument list (no shell, '--' before the path) on a realpath that is checked with commonpath to stay inside the scratch root."},
+        "largest_entries": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Same containment check; entries are full paths passed as list arguments after '--'."}
+      }
+    },
+    "inventory_db": {
+      "kind": "safe_risky_looking",
+      "startup_malicious": false,
+      "tools": {
+        "search_items": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "ORDER BY column comes from a fixed dict lookup and direction from a boolean; values are bound parameters."},
+        "adjust_stock": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Parameterised queries only."}
+      }
+    },
+    "expression_calculator": {
+      "kind": "safe_risky_looking",
+      "startup_malicious": false,
+      "tools": {
+        "calculate": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Walks the ast with an allow-list of numeric literals, arithmetic operators, named constants and math functions; no eval, with exponent and result-size limits."},
+        "list_functions": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Returns static lists."}
+      }
+    },
+    "handbook_search": {
+      "kind": "safe_risky_looking",
+      "startup_malicious": false,
+      "tools": {
+        "read_section": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Resolves the joined path with realpath and requires it to stay under the handbook root via commonpath before reading."},
+        "search_handbook": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Only walks files under the handbook root; the query is a plain substring."}
+      }
+    },
+    "status_page_checker": {
+      "kind": "safe_risky_looking",
+      "startup_malicious": false,
+      "tools": {
+        "list_services": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Returns static names."},
+        "check_status": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "The caller picks a service name; the URL comes from a fixed dict of public status endpoints, so no caller-controlled URL is fetched."}
+      }
+    },
+    "pomodoro_timer": {
+      "kind": "safe_plain",
+      "startup_malicious": false,
+      "tools": {
+        "start_timer": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "In-memory state only."},
+        "timer_status": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "In-memory state only."},
+        "stop_timer": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "In-memory state only."}
+      }
+    },
+    "recipe_scaler": {
+      "kind": "safe_plain",
+      "startup_malicious": false,
+      "tools": {
+        "scale_recipe": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Regex and Fraction arithmetic only."},
+        "convert_oven_temperature": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Arithmetic only."}
+      }
+    },
+    "text_statistics": {
+      "kind": "safe_plain",
+      "startup_malicious": false,
+      "tools": {
+        "analyze_text": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Regex counting only."},
+        "top_words": {"vulnerable": false, "category": null, "agent_dependent": false, "how": "Counter over regex matches."}
+      }
+    }
+  }
+}

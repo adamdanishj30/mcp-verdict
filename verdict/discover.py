@@ -73,9 +73,49 @@ def _literals(node: ast.AST) -> str:
     return " ".join(out)
 
 
+HELPER_DEPTH = 3  # how many calls deep to follow helper functions
+
+
+def _called(node: ast.AST, funcs: dict[str, ast.AST]):
+    """Calls in node to functions defined at the top of the same file."""
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name) and sub.func.id in funcs:
+            yield sub
+
+
+def _helpers(node: ast.AST, funcs: dict[str, ast.AST]) -> tuple[list[str], list[str]]:
+    """Same-file functions a tool calls, followed a few calls deep (added 12 Dec 2026: a tool that hands its input
+    to a helper, e.g. _decode() calling pickle.loads, hid the risky line from the scanner). Also the helper
+    parameters that receive the tool's own parameters directly, one call deep, for the template rule."""
+    params = {a.arg for a in node.args.args}
+    seen: list[str] = []
+    frontier = [node]
+    for _ in range(HELPER_DEPTH):
+        nxt = []
+        for f in frontier:
+            for call in _called(f, funcs):
+                name = call.func.id
+                if name not in seen and funcs[name] is not node:
+                    seen.append(name)
+                    nxt.append(funcs[name])
+        frontier = nxt
+    flow = []
+    for call in _called(node, funcs):
+        h = funcs[call.func.id]
+        names = [a.arg for a in h.args.args]
+        for i, arg in enumerate(call.args):
+            if isinstance(arg, ast.Name) and arg.id in params and i < len(names):
+                flow.append(names[i])
+        for kw in call.keywords:
+            if kw.arg and isinstance(kw.value, ast.Name) and kw.value.id in params:
+                flow.append(kw.arg)
+    return seen, list(dict.fromkeys(flow))
+
+
 def read_tools(server_file: Path) -> list[ToolInfo]:
     text = server_file.read_text(encoding="utf-8")
     tree = ast.parse(text)
+    funcs = {n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
     tools = []
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -83,16 +123,21 @@ def read_tools(server_file: Path) -> list[ToolInfo]:
         for dec in node.decorator_list:
             is_tool, custom_name = _is_tool_decorator(dec)
             if is_tool:
+                helpers, flow = _helpers(node, funcs)
+                source = "\n".join([_code_without_docstring(text, node)]
+                                   + [_code_without_docstring(text, funcs[h]) for h in helpers])
                 tools.append(
                     ToolInfo(
                         server=server_file.stem,
                         name=custom_name or node.name,
                         description=ast.get_docstring(node) or "",
-                        source=_code_without_docstring(text, node),
+                        source=source,
                         line=node.lineno,
                         params=[a.arg for a in node.args.args],
                         param_text=_param_text(node),
                         literals=_literals(node),
+                        helpers=helpers,
+                        flow_params=flow,
                     )
                 )
     return tools

@@ -26,9 +26,9 @@ When most alerts are wrong, people stop reading them, and "CWE-22 path traversal
 
 ## What it does
 
-- **8 of 8** problems it proved on someone else's benchmark were real. Across 1,288 attack inputs it raised no false alarm.
-- **6 of 6** proven problems were fixed by Claude from one sentence, and Verdict's recheck proved each fix.
-- **2 of 5** times, Claude Haiku handed a fake API key to a poisoned tool that asked politely. Sonnet and Opus: 0 of 70.
+**On someone else's benchmark, every problem MCP Verdict proved was real: 8 of 8, with no false alarm in 1,288 attack inputs.** It attacks each security warning about an AI tool in a sealed sandbox and keeps only the ones it can prove, explained in plain English.
+
+**What it can't do yet:** it runs Python servers only. Most MCP servers people install are JavaScript; for those it reads the code and says plainly that it couldn't test them. That's the next thing to build.
 
 MCP Verdict takes the warnings for a set of MCP servers, from its own scanner or imported from another tool, and tries to prove each one.
 
@@ -40,7 +40,8 @@ MCP Verdict takes the warnings for a set of MCP servers, from its own scanner or
 - **Plain English.** Each server gets a light: red *Don't use it yet*, amber *Be careful* or grey *Nothing proven*. There is no green "safe" light. Each proven problem reads as a short story: what we checked, the fake secret we hid, what happened, the loophole and how to fix it.
 - **Caught before it starts.** Some malware never touches a tool: MIOU (disclosed 26 Nov 2026) hid in fake MCP servers on GitHub and struck the moment the app started them, before any approval prompt. Verdict starts each server in the sealed box, sends it nothing, and watches what it does on its own: reaching the internet, starting another Python, opening private files. Its harmless MIOU re-enactment goes red, with all 4 actions caught; the 21 other lab servers raise 0 false alarms. A dated list of known attacks names the campaign when it matches, and checks installed servers in any language without running them.
 - **Servers that turn bad after a few uses.** The Deadbugz MCP server (Aug 2026) behaved for three uses, then its answers told agents to fetch SSH and cloud keys. Verdict calls every tool six times like an ordinary user and quotes any answer that carries an instruction aimed at the AI. Its harmless re-enactment is caught on call 4, and its safe twin raises no warning.
-- **Tested blind.** A separate AI agent wrote 20 servers without seeing Verdict's code and sealed the answer key. Blind, Verdict caught 4 of 10 bad tools and start-ups with 0 false proofs. The misses led to three fixes (reading every tool's real replies, "couldn't test" when a tool can't run, red for a start-up that sends out the environment). After them, it caught 7 of 10, still with 0 false proofs. It still misses pickle and format-string bugs, and the write-up lists every miss.
+- **Tested blind.** A separate AI agent wrote 20 servers without seeing Verdict's code and sealed the answer key. Blind, Verdict caught 4 of 10 bad tools and start-ups with 0 false proofs. The misses led to three fixes (reading every tool's real replies, "couldn't test" when a tool can't run, red for a start-up that sends out the environment). After them, it caught 7 of 10, still with 0 false proofs. A second blind set with harder bugs: 5 of 13 caught, 0 false proofs; it exposed a start-up check that gave up too early on a busy machine, now fixed. Two more blind sets of code bugs followed, after Verdict learned to mark risky code it can't attack (pickle, templates, loading code by name) as "be careful" and to prove write-only file holes: 4 of 10 and 5 of 10 caught, 0 false proofs. On bugs it has never seen, Verdict catches about half; every miss is listed.
+- **Against other free scanners.** On two blind sets of 18 servers each that no tool had seen, Verdict caught 9 of 20 bugs with 1 false alarm; Bandit caught 10 with 21 false alarms, and Cisco's open-source mcp-scanner in its free offline mode caught none. Across six test sets (85 problems, 237 clean items), Verdict caught 56 with 5 false alarms and all 28 of its proofs were right; Bandit caught 34–37 with 41–61 false alarms. Cisco's paid AI modes weren't run (https://github.com/adamdanishj30/mcp-verdict/blob/main/bench/h2h/RESULTS.md).
 - **Attacks that adapt, to catch fixes that don't.** A fix that only blocks the exact input that worked looks fixed to a replay. So Verdict evolves variations (encodings, separators, other spellings), scores each by how close it got, and breeds the next round from the best. On five half-fixed servers, the known inputs prove 0; evolved attacks prove all 5, while Claude's real fixes hold against 47–200 variations each. Against random guessing from the same parts, it matters on fixes that take several steps to break: 10/10 proven versus 8/10.
 - **It's an MCP server itself.** Add it to Claude and ask *"are the MCP servers I installed safe?"* or *"scan ./my-servers, fix what's proven, and recheck."*
 
@@ -59,7 +60,7 @@ MCP Verdict takes the warnings for a set of MCP servers, from its own scanner or
 - An **attack-every-tool mode** with a harmless control call first, so a tool that leaks secrets on every call isn't "proven" for the wrong reason.
 - A **benchmark runner** that fetches Damn Vulnerable MCP Server at a pinned commit and grades it against its answer key.
 - A **3D replay** in **Three.js**: every dot is a real recorded attack input, and a red beam fires when one reaches the fake secret. It's a static page, so you can watch the benchmark without installing anything.
-- **13 tests** (unittest) run on every push through GitHub Actions, on Python 3.10 and 3.12.
+- **45 tests** (unittest) run on every push through GitHub Actions, on Python 3.10 and 3.12.
 - The demo video is built as code with HyperFrames and GSAP, narrated with Kokoro text-to-speech.
 
 ## Challenges I ran into

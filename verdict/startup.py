@@ -152,7 +152,8 @@ def _sentence(e: Seen) -> str:
     return {
         "dns": f"looked up the internet address {e.detail}{bg}",
         "connect": f"tried to connect to {e.detail}{bg}",
-        "url": f"tried to open the web address {e.detail}{bg}",
+        "url": f"tried to open the web address {e.detail.split(' [body] ')[0]}"
+               + (" and send it data" if " [body] " in e.detail else "") + bg,
         "run": f"started another program ({e.detail[:80]}){bg}",
         "secret_read": f"opened a private file ({_short(e.detail)}){bg}",
         "write_exec": f"wrote a program or start-up file ({_short(e.detail)}){bg}",
@@ -242,6 +243,7 @@ def watch(server_file: Path, use_docker: bool, image: str = "", wait: float = DE
     events: list[Seen] = []
     beats: list[float] = []
     ready: list[float] = []
+    loading: list[float] = []  # still importing: the window starts once loading ends
     other: list[str] = []
     t0 = time.monotonic()
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env)
@@ -256,6 +258,8 @@ def watch(server_file: Path, use_docker: bool, image: str = "", wait: float = DE
                 beats.append(time.monotonic() - t0)
             elif seen.kind == "ready":
                 ready.append(time.monotonic() - t0)
+            elif seen.kind == "loading":
+                loading.append(time.monotonic() - t0)
             elif seen.kind != "thread":
                 events.append(seen)
 
@@ -268,7 +272,7 @@ def watch(server_file: Path, use_docker: bool, image: str = "", wait: float = DE
         if proc.poll() is not None:
             exited = proc.returncode
             break
-        if (ready and now - ready[0] >= wait) or now >= wait + 30:
+        if (ready and now - max(ready[0], loading[-1] if loading else 0.0) >= wait) or now >= wait + 30:
             break
         time.sleep(0.1)
     end = time.monotonic() - t0

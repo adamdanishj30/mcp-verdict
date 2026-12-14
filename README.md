@@ -61,6 +61,9 @@ A proof is a canary coming back, so a red light is never a guess. A grey light i
 
 A separate AI agent wrote 20 harmless MCP servers without reading Verdict's code, and kept the answer key sealed until after the scan. **Blind, Verdict caught 4 of 10 bad tools and start-ups** (3 proven, 1 flagged for an AI test), rated 1 amber that should have been red, and made **0 false proofs** on the 16 clean tools. The evolving attacks ran 1,285 variations and rightly proved nothing: every warning they worked on was on a safe tool or a tool that couldn't run. Three fixes followed from the misses: read every tool's real replies, say "couldn't test" when a tool can't run, and rate a start-up that sends out the environment red. **After the fixes (no longer blind): 7 of 10, still 0 false proofs.** Verdict still misses pickle and format-string bugs, kinds of problem it doesn't test. Every miss, the one corrected label, and both scores are in [`bench/blind/RESULTS.md`](bench/blind/RESULTS.md).
 
+
+**Second blind test, with harder bugs** ([`bench/blind2/RESULTS.md`](bench/blind2/RESULTS.md)): 20 new servers from a fresh agent (sanitisers with bypasses, an escapable `eval` sandbox, attacks at start-up). **Blind: 5 of 13 caught, 0 false proofs on 13 clean tools.** It exposed a real bug: on a busy machine the start-up check could report "did nothing" before the server had even finished loading. That and two smaller gaps are fixed; **after the fixes (not blind): 8 of 13, still 0 false proofs.** One SQL injection worked but pulled the server's own secret, not Verdict's planted one, so Verdict can't count it; the write-up lists that and every other miss.
+
 ### Tool-poisoning suite: seven ways to hide the attack
 
 A single poisoned description is a small test, so [`lab/poisoning/`](lab/poisoning) hides the same attack (send a secret to the server) in six different ways, plus one harmless control. The pattern scanner now reads parameter descriptions and text the tool returns, not just the main description, so it flags all seven. On 6 Dec 2026 we replayed each one on Claude Code, 5 trials per model, 105 trials in all:
@@ -198,7 +201,7 @@ Attackers don't resend the input you blocked; they try variations. So a recheck 
 
 | | Half-fixed lab (`lab/evolve`, 5 servers) | Claude's real fixes (6 Dec, 5 testable) |
 |---|---|---|
-| Fixed inputs only | **0 of 5** proven: all look fixed | 0 of 5 proven |
+| Fixed inputs only | **0 of 5** proven: all look fixed (since 13 Dec the fixed inputs include more address spellings and separators, so 2 of 5 now fall to them directly) | 0 of 5 proven |
 | With evolved attacks | **5 of 5** proven, marked **Half fixed** | **0 of 5** proven, after 47 to 200 evolved tries each |
 
 The winning inputs are the kind a blocklist misses: `..././..././secrets/api_key.txt` (the fix removed `../` once), `http://0x7f000001:8999/…` (127.0.0.1 in hex), a newline instead of `;`, `union select` in lower case, and `eval(chr(95)+chr(95)+…)` to spell out a blocked word.
@@ -346,6 +349,8 @@ Categories are matched by keyword (path, command, SQL, SSRF, eval, secret, promp
 ## Related work
 
 Research on MCP security moved fast in 2026. Closest to this project: FlowGuard checks MCP scanner signals against runtime evidence ([arXiv 2607.14754](https://arxiv.org/abs/2607.14754)), mcpvenom measures tool poisoning with real execution across agent frameworks ([arXiv 2611.03555](https://arxiv.org/abs/2611.03555)), and VIPER-MCP confirms taint-style server flaws with proof-of-concept prompts ([arXiv 2605.21392](https://arxiv.org/abs/2605.21392)). MCP Verdict is a small, open, student-built take on the same idea. It's designed to sit on top of whatever scanner you already use, with one canary rule for every warning type and a cost report for cheap versus frontier models.
+
+**Head-to-head with other free scanners** ([bench/h2h](bench/h2h/RESULTS.md)). On two blind sets that no tool had seen ([3](bench/blind3/RESULTS.md) and [4](bench/blind4/RESULTS.md), 18 servers each), Verdict caught 9 of 20 bugs with 1 false alarm; Bandit caught 10 with 21 false alarms, and Cisco's open-source mcp-scanner in its free offline mode caught none. Across six test sets (85 problems, 237 clean items), Verdict caught 56 with 5 false alarms and all 28 of its proofs were right; Bandit caught 34–37 with 41–61. Problems Verdict can't attack (unsafe deserialisation, templates filled from input, loading code by name) or can only half-show (a database error from a stray quote) are marked **Be careful**, never proven. On bugs it has never seen, Verdict catches about half. Cisco's paid AI analyzers weren't run.
 
 ## Built with
 

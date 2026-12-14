@@ -60,7 +60,7 @@ MCP Verdict takes the warnings for a set of MCP servers, from its own scanner or
 - An **attack-every-tool mode** with a harmless control call first, so a tool that leaks secrets on every call isn't "proven" for the wrong reason.
 - A **benchmark runner** that fetches Damn Vulnerable MCP Server at a pinned commit and grades it against its answer key.
 - A **3D replay** in **Three.js**: every dot is a real recorded attack input, and a red beam fires when one reaches the fake secret. It's a static page, so you can watch the benchmark without installing anything.
-- **45 tests** (unittest) run on every push through GitHub Actions, on Python 3.10 and 3.12.
+- **47 tests** (unittest) run on every push through GitHub Actions, on Python 3.10 and 3.12.
 - The demo video is built as code with HyperFrames and GSAP, narrated with Kokoro text-to-speech.
 
 ## Challenges I ran into

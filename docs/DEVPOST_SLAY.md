@@ -67,7 +67,7 @@ These are the rules Verdict follows, and where it once broke them.
 - An **agent replay** with three back ends: headless **Claude Code** (`claude -p` with no built-in tools), the **Anthropic Python SDK**, and DeepSeek over httpx.
 - A **benchmark runner** that fetches Damn Vulnerable MCP Server at a pinned commit and grades it against its answer key.
 - A **3D replay** in **Three.js**: every dot is a real recorded attack input, and a red beam fires when one reaches the fake secret.
-- **45 tests** run on every push through GitHub Actions.
+- **47 tests** run on every push through GitHub Actions.
 
 ## Challenges I ran into
 

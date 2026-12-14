@@ -99,7 +99,7 @@ flowchart LR
 
   Then ask Claude: *"Copy the demo lab to ./practice, scan it, fix everything that's proven, and recheck."*
 - Without an agent: `python -m verdict scan lab/servers --truth lab/ground_truth.json`.
-- Tests: `python -m unittest discover -s tests` (45 tests; GitHub Actions runs them on every push).
+- Tests: `python -m unittest discover -s tests` (47 tests; GitHub Actions runs them on every push).
 
 ## Challenges I ran into
 

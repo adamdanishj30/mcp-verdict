@@ -10,3 +10,6 @@ video/
 .impeccable/
 bench/_src/
 demo-out/
+
+# Hackathon submission drafts (kept locally, not published)
+docs/DEVPOST*.md

@@ -354,7 +354,7 @@ Research on MCP security moved fast in 2026. Closest to this project: FlowGuard 
 
 ## Built with
 
-Python, the official [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk), Docker, the Anthropic Python SDK and httpx. The replay uses [three.js](https://threejs.org) (MIT, vendored in `docs/replay/vendor/`). Built during GenHacks 2026 by Adam Danish bin Jamaludin (UiTM), with help from Claude Code (an AI coding assistant) for code, tests and documentation.
+Python, the official [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk), Docker, the Anthropic Python SDK and httpx. The replay uses [three.js](https://threejs.org) (MIT, vendored in `docs/replay/vendor/`). Built in December 2026 by Adam Danish bin Jamaludin (UiTM), with help from Claude Code (an AI coding assistant) for code, tests and documentation.
 
 ## License
 

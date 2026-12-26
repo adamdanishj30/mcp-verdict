@@ -2,14 +2,17 @@
 
 No install and no API key. Everything runs in this Codespace, inside Docker.
 
-1. Wait until the terminal says **MCP Verdict is ready** (about 2 minutes the first time).
-2. Run:
+You need a free GitHub account, signed in.
+
+1. If VS Code asks whether you trust the authors of this folder, click **Trust Folder & Continue**. The terminal can't start without it.
+2. Wait until the terminal says **MCP Verdict is ready** (up to 5 minutes the first time).
+3. Run:
 
    ```
    bash demo.sh
    ```
 
-3. When it finishes (about 2 minutes), the reports open in a new browser tab. If they don't, open the **Ports** tab, find port 8000 and click the globe icon.
+4. When it finishes (about 2 minutes), the reports open in a new browser tab. If they don't, open the **Ports** tab, find port 8000 and click the globe icon.
 
 ## What you'll see
 

@@ -105,6 +105,10 @@ def ensure_image(servers_dir: Path, quiet: bool = False) -> str:
             if (servers_dir / "requirements.txt").exists():
                 dockerfile += ("\nUSER root\nRUN pip install --no-cache-dir -r /lab/servers/requirements.txt\n"
                                "USER app\n")
+            # The sandbox runs as a non-root user, so it must be able to read these files.
+            # Some hosts (GitHub Codespaces) set /tmp permissions that would lock it out.
+            for p in [build_dir / "lab", *(build_dir / "lab").rglob("*")]:
+                p.chmod(0o755 if p.is_dir() else 0o644)
             (build_dir / "Dockerfile").write_text(dockerfile, encoding="utf-8")
             # stdout stays clean: when Verdict runs as an MCP server, stdout carries the protocol
             r = subprocess.run(["docker", "build", "-q", "-t", tag, str(build_dir)],

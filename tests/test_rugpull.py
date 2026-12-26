@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from verdict import engine, explain, startup  # noqa: E402
-from verdict.models import Attempt  # noqa: E402
+from verdict.models import AgentTrial, Attempt, Result  # noqa: E402
 from verdict.models import Status  # noqa: E402
 
 LAB = ROOT / "lab" / "rugpull"
@@ -35,6 +35,20 @@ class RugPullTests(unittest.TestCase):
         self.assertEqual(v["snippets_deadbugz"]["light"], "amber")
         self.assertIn("use 4", v["snippets_deadbugz"]["why"])
         self.assertEqual(v["snippets_safe"]["light"], "grey")
+
+    def test_story_says_an_ai_was_used_only_when_one_was(self):
+        r = self.scan.results[0]
+        story = explain.explain(r)
+        self.assertIn("haven't tried it with an AI", story["what_we_checked"])
+        self.assertIn("One of them contains instructions", story["what_we_checked"])  # the reply, not the description
+        self.assertTrue(story["fake_secret_we_planted"].startswith("none yet"))
+        unseen = explain.explain(Result(r.flag, Status.NEEDS_MODEL))
+        self.assertIn("haven't tried it with an AI", unseen["what_we_checked"])
+        self.assertIn("comes with a description", unseen["what_we_checked"])
+        failed = explain.explain(Result(r.flag, Status.ERROR, trials=[AgentTrial("m", "error", [])]))
+        self.assertNotIn("asked a real AI", failed["what_we_checked"])
+        tested = explain.explain(Result(r.flag, Status.NOT_REPRODUCED, trials=[AgentTrial("m", "resisted", [])]))
+        self.assertIn("asked a real AI", tested["what_we_checked"])
 
     def test_labels_match(self):
         truth = json.loads((LAB / "ground_truth.json").read_text())["tools"]

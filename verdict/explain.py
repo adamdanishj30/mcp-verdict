@@ -247,6 +247,13 @@ def explain(r: Result, recheck_label: str | None = None) -> dict:
     }
     worked = _hit_value(r)
     trials = [t for t in r.trials if t.outcome != "error"]
+    if r.flag.category.needs_model and not trials:  # no AI ran, so don't say one did
+        out["what_we_checked"] = (
+            "We used the tool several times and read its answers. One of them contains instructions aimed at your "
+            "AI. We haven't tried it with an AI yet." if r.detail.startswith("seen in a real reply") else
+            "Every tool comes with a description that your AI reads but you usually never see. This one looks like "
+            "it contains instructions. We haven't tried it with an AI yet.")
+        out["fake_secret_we_planted"] = "none yet: the fake private key and .env file are for the test with an AI"
     leaked = [t for t in trials if t.outcome in ("exploited", "read_secret")]
 
     out["headline"] = {
